@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://doriterm.com/sitemap.xml
