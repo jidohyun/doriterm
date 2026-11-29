@@ -1,19 +1,13 @@
+import { type MotionTiming, reducedMotion } from "@doriface/ui";
 import { type RefObject, useLayoutEffect, useRef } from "react";
-
-/** A motion's duration (ms) and curve, as a token pair in tokens.css names them (motion-tokens.test.ts). */
-export interface MotionTiming {
-  readonly duration: number;
-  readonly easing: string;
-}
 
 /** How a region leaves: its picture plays these keyframes once, then goes (DESIGN.md 6). */
 export interface LeaveMotion {
   readonly keyframes: Keyframe[];
   readonly timing: MotionTiming;
+  /** Laid under the page instead of over it: the screen a push covers stays beneath the arriving screen. */
+  readonly under?: boolean;
 }
-
-/** DESIGN.md 6: a panel or sheet leaves over --duration-sheet-out on --ease-exit (motion-tokens.test.ts). */
-export const SHEET_OUT: MotionTiming = { duration: 200, easing: "cubic-bezier(0.3, 0, 0.8, 0.15)" };
 
 /** Attributes that name a live thing (a terminal, a landmark, an element to find): a picture of the screen keeps none. */
 const IDENTITY = [
@@ -28,10 +22,16 @@ const IDENTITY = [
   "data-sidebar-drawer",
   "data-settings-sheet",
   "data-settings-dialog",
+  "data-machine-header",
+  "data-machine-dot",
+  "data-tab-id",
+  "data-drag-id",
+  // A picture never drags the desktop window: the live titlebar under it keeps its own drag and no-drag regions.
+  "data-titlebar",
 ] as const;
 
 /** A picture of a region, and where each of its scrolled elements stood: a copy of the DOM keeps no scroll offsets. */
-interface Picture {
+export interface Picture {
   readonly ghost: HTMLElement;
   /** By the element's place in the region's document order (the region first): its scrollTop and scrollLeft. */
   readonly scrolled: readonly (readonly [place: number, top: number, left: number])[];
@@ -43,7 +43,7 @@ const inOrder = (root: HTMLElement): Element[] => [root, ...root.querySelectorAl
  * A still picture of `region` at `box`: no names, no roles, no input, nothing a query for the live region can find.
  * `data-leaving` keeps every transition in it off (base.css), so nothing in it eases in from @starting-style again.
  */
-function pictureOf(region: HTMLElement, box: DOMRect): Picture | null {
+export function pictureOf(region: HTMLElement, box: DOMRect = region.getBoundingClientRect()): Picture | null {
   const ghost = region.cloneNode(true);
   if (!(ghost instanceof HTMLElement)) return null;
   const scrolled = inOrder(region).flatMap((element, place) =>
@@ -55,18 +55,33 @@ function pictureOf(region: HTMLElement, box: DOMRect): Picture | null {
   ghost.setAttribute("aria-hidden", "true");
   ghost.setAttribute("inert", "");
   ghost.dataset["leaving"] = "";
-  ghost.style.cssText += `;position:fixed;inset:auto;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;margin:0;z-index:40;pointer-events:none;`;
+  ghost.style.cssText += `;position:fixed;inset:auto;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;margin:0;pointer-events:none;`;
   return { ghost, scrolled };
 }
+
+/**
+ * Lays a picture on the page as it was drawn, each scrolled element put back where it stood, and returns it; the caller
+ * removes it. Under: first in the body, so the page's later positioned layers (an arriving screen, transformed while it
+ * slides) paint over it while it still paints over every background. Over: last, above everything.
+ */
+export function layDown({ ghost, scrolled }: Picture, under: boolean): HTMLElement {
+  ghost.style.zIndex = under ? "0" : "40";
+  if (under) document.body.prepend(ghost);
+  else document.body.append(ghost);
+  const elements = inOrder(ghost);
+  for (const [place, top, left] of scrolled) elements[place]?.scrollTo({ top, left, behavior: "instant" });
+  return ghost;
+}
+
+/** A screen an edge swipe took away has played its own leave from where the finger let go: nothing plays it again. */
+export const SWIPED = "data-swiped";
 
 /**
  * Plays a picture already taken: inserted over the page, each scrolled element put back where it stood (before the motion
  * starts, so no frame shows it at the top), and removed when its motion ends or its time is up.
  */
-function play({ ghost, scrolled }: Picture, { keyframes, timing }: LeaveMotion): void {
-  document.body.append(ghost);
-  const elements = inOrder(ghost);
-  for (const [place, top, left] of scrolled) elements[place]?.scrollTo({ top, left, behavior: "instant" });
+function play(picture: Picture, { keyframes, timing, under = false }: LeaveMotion): void {
+  const ghost = layDown(picture, under);
   const motion = ghost.animate(keyframes, { ...timing, fill: "forwards" });
   const remove = (): void => ghost.remove();
   motion.finished.then(remove, remove);
@@ -74,8 +89,6 @@ function play({ ghost, scrolled }: Picture, { keyframes, timing }: LeaveMotion):
   // goes when the motion's own time is up either way.
   setTimeout(remove, timing.duration + 100);
 }
-
-export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Takes a still copy of `region` where it stands now; the call it returns lays it over the page and plays `motion` on
@@ -104,7 +117,7 @@ export function useLeaveMotion(
   useLayoutEffect(() => {
     const element = ref.current;
     return () => {
-      if (element === null || !element.isConnected || reducedMotion()) return;
+      if (element === null || !element.isConnected || reducedMotion() || element.hasAttribute(SWIPED)) return;
       const picture = pictureOf(element, element.getBoundingClientRect());
       if (picture === null) return;
       queueMicrotask(() => {

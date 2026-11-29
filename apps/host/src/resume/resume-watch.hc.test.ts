@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { HcConnection } from "@doriface/client";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { writeFile } from "node:fs/promises";
 import { spawnHcLink } from "../mesh/hc-machines.ts";
 import { meshProgram } from "../mesh/program.ts";
 import { createHcSession, stopLeftoverCores } from "../testing/hc-session.ts";
@@ -64,6 +65,8 @@ function until(dir: string, check: () => boolean, ms = 4_500): Promise<void> {
     if (check()) done.resolve();
   });
   const timer = setTimeout(() => done.reject(new Error(`not reached in ${ms} ms: ${check.toString()}`)), ms);
+  // A change between the first look and the watch starting fires no event: look again now the watch is on.
+  if (check()) done.resolve();
   return done.promise.finally(() => {
     clearTimeout(timer);
     watcher.close();
@@ -101,11 +104,24 @@ function startWatch(stateDir = join(scratch, `state-${(states += 1)}`)) {
   return { instance, stateDir, logs, store, isWatching };
 }
 
-/** Starts a shell terminal with a token, as a client's run through the host does, and has `watch` watch it. */
-async function tokenedShell(connection: HcConnection, watcher: ReturnType<typeof startWatch>, name: string) {
+/**
+ * Starts a terminal with a token, as a client's run through the host does, and has `watch` watch it: the user's shell,
+ * or `argv` as its first process.
+ */
+async function tokenedShell(
+  connection: HcConnection,
+  watcher: ReturnType<typeof startWatch>,
+  name: string,
+  argv?: readonly string[],
+) {
   const token = mintToken();
   const env = { TERM: "xterm-256color", [TOKEN_VAR]: token };
-  const terminal = await connection.call("terminal.run", { name, cwd: work, env });
+  const terminal = await connection.call("terminal.run", {
+    name,
+    cwd: work,
+    env,
+    ...(argv === undefined ? {} : { argv: [...argv] }),
+  });
   watcher.instance.started({ address: terminal.address, token, name, env: { TERM: "xterm-256color" } });
   await watcher.isWatching(terminal.address);
   return { address: terminal.address, token };
@@ -113,6 +129,15 @@ async function tokenedShell(connection: HcConnection, watcher: ReturnType<typeof
 
 const typeLine = (connection: HcConnection, terminal: string, words: readonly string[]) =>
   connection.call("terminal.send", { terminal, text: words.map((word) => `'${word}'`).join(" ") });
+
+/** Stops the core as the session's own stopCore does: it closes every connection, and ends every terminal, as it goes. */
+async function stopCore(): Promise<void> {
+  const control = session.connect();
+  await control.write(new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"method":"server.stop"}\n'));
+  await control.reader.line();
+  control.end();
+  await control.exited;
+}
 
 describe.skipIf(process.platform === "win32")("resumeWatch with a real core", () => {
   test("after a reboot the program comes back in the user's shell, its arguments unchanged, and reports again", async () => {
@@ -133,12 +158,7 @@ describe.skipIf(process.platform === "win32")("resumeWatch with a real core", ()
     await first.instance.stop();
     rmSync(out);
     connection.close();
-    // As the session's own stopCore does: the core closes this connection as it shuts down.
-    const control = session.connect();
-    await control.write(new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"method":"server.stop"}\n'));
-    await control.reader.line();
-    control.end();
-    await control.exited;
+    await stopCore();
 
     const second = startWatch(first.stateDir);
     await second.instance.ensure();
@@ -159,6 +179,37 @@ describe.skipIf(process.platform === "win32")("resumeWatch with a real core", ()
     expect(terminal.name).toBe("opened-resume1");
     expect(second.logs.join("\n")).toContain("resume: resumed");
     connection.close();
+  });
+
+  test("a core that stops under a running host keeps its records, and they come back with it", async () => {
+    const watcher = startWatch();
+    await watcher.instance.ensure();
+    const connection = await HcConnection.open(spawnHcLink(core));
+    const out = join(scratch, "kept.txt");
+    // The program is the terminal's first process, so neither its start nor its resume waits on a typed line. It starts
+    // the moment the run answers, before the host watches its output, so it waits on a FIFO and becomes the wrapper (the
+    // same pid: still the first process) only once the test knows the watch is there: a report before it is lost.
+    const watched = join(scratch, "core-stop-watched");
+    expect(await Bun.spawn(["mkfifo", watched]).exited).toBe(0);
+    const gate = `read line < ${watched}; exec "$0" "$@"`;
+    const shell = await tokenedShell(connection, watcher, "opened-resume4", ["sh", "-c", gate, WRAP, RECORDER, out]);
+    await writeFile(watched, "watched\n");
+    await until(watcher.stateDir, () => watcher.store().entry(shell.address)?.record !== undefined);
+    await until(scratch, () => existsSync(out));
+    rmSync(out);
+    connection.close();
+
+    // The same watch keeps running while the core stops: its owner dies with the core, not by itself. A client comes
+    // back once the core is gone, which its socket going away shows; the watch may not have seen its own link close yet.
+    await stopCore();
+    const socket = session.env["HC_SOCKET"] ?? "";
+    await until(dirname(socket), () => !existsSync(socket));
+    expect(watcher.store().entry(shell.address)?.record?.argv).toEqual([WRAP, RECORDER, out]);
+
+    // A client connects again, the core comes back, and the program with it.
+    await watcher.instance.ensure();
+    await until(scratch, () => existsSync(out));
+    expect(watcher.store().entry(shell.address)).toBeUndefined();
   });
 
   test("a record of another user, or one whose reported directory is gone, is spent and never runs", async () => {
@@ -220,13 +271,21 @@ describe.skipIf(process.platform === "win32")("resumeWatch with a real core", ()
     const watcher = startWatch();
     await watcher.instance.ensure();
     const connection = await HcConnection.open(spawnHcLink(core));
-    const shell = await tokenedShell(connection, watcher, "opened-resume3");
-    await typeLine(connection, shell.address, [WRAP, "sleep", "1"]);
-    await until(watcher.stateDir, () => watcher.store().entry(shell.address)?.record !== undefined);
-    await until(watcher.stateDir, () => watcher.store().entry(shell.address)?.record === undefined);
-    expect(watcher.store().entry(shell.address)).toBeDefined();
-    await connection.call("terminal.send", { terminal: shell.address, text: "exit 0" });
-    await until(watcher.stateDir, () => watcher.store().entry(shell.address) === undefined);
-    connection.close();
+    try {
+      const shell = await tokenedShell(connection, watcher, "opened-resume3");
+      // The owner reports, then exits once the test writes a line to its FIFO: its exit is the test's own event.
+      const exitLine = join(scratch, "owner-exit");
+      expect(await Bun.spawn(["mkfifo", exitLine]).exited).toBe(0);
+      await typeLine(connection, shell.address, [WRAP, "sh", "-c", `read line < ${exitLine}`]);
+      await until(watcher.stateDir, () => watcher.store().entry(shell.address)?.record !== undefined);
+      await writeFile(exitLine, "go\n");
+      await until(watcher.stateDir, () => watcher.store().entry(shell.address)?.record === undefined);
+      expect(watcher.store().entry(shell.address)).toBeDefined();
+      // The terminal ends for good: closed, as a person closing it does.
+      await connection.call("terminal.kill", { terminal: shell.address });
+      await until(watcher.stateDir, () => watcher.store().entry(shell.address) === undefined);
+    } finally {
+      connection.close();
+    }
   });
 });

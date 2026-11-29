@@ -1,19 +1,31 @@
 export { cn } from "./lib/cn.ts";
+export {
+  DURATION,
+  type DurationToken,
+  EASE,
+  type EaseToken,
+  MOTION,
+  type MotionTiming,
+  motionTiming,
+  REDUCED_MOTION_QUERY,
+  reducedMotion,
+  SPRING,
+} from "./lib/motion.ts";
+export { type Spring, springAt, springLinear, springSettleMs, springTiming } from "./lib/spring.ts";
 export { SPINNER_DELAY_MS, useDelayedTrue } from "./lib/spinner-delay.ts";
 export { ShowGate, type ShowTiming } from "./lib/show-gate.ts";
 export { INDICATOR_MIN_MS, INDICATOR_TIMING, useShownAfter } from "./lib/use-shown-after.ts";
 export { AgentFold, type AgentFoldProps } from "./components/agent-fold.tsx";
 export { AgentMark, type AgentMarkProps } from "./components/agent-mark.tsx";
 export { AGENT_MARKS, hasAgentMark, type AgentMarkEntry } from "./components/agent-marks.ts";
+export { AgentCard, type AgentCardProps } from "./components/agent-card.tsx";
+export { AgentRow, type Agent, type AgentRowProps } from "./components/agent-row.tsx";
 export {
   AGENT_TREE_DISCLOSURE_PX,
   AGENT_TREE_GUIDE_PX,
-  AgentRow,
   agentRowLead,
-  type Agent,
-  type AgentRowProps,
   type AgentTreeGuide,
-} from "./components/agent-row.tsx";
+} from "./components/agent-tree-guides.tsx";
 export {
   ApprovalBanner,
   approvalAnnouncement,
@@ -115,6 +127,8 @@ export { SidebarFooter, SidebarFooterItem, type SidebarFooterItemProps } from ".
 export { Spinner, DelayedSpinner, type SpinnerProps } from "./components/spinner.tsx";
 export {
   STATUS_LABEL,
+  STATUS_ORDER,
+  statusRank,
   StatusChip,
   StatusIndicator,
   type AgentStatus,

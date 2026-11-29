@@ -27,6 +27,7 @@ import { afterEnd } from "./session-actions.ts";
 import { afterGrace } from "./use-dead-panes.ts";
 import { useQuietKeyboard } from "./use-quiet-keyboard.ts";
 import { useStickyKeys } from "./use-sticky-keys.ts";
+import { useEdgeSwipeBack } from "./edge-swipe-back.ts";
 
 export interface PhoneTerminalProps {
   readonly connection: HcConnection;
@@ -94,6 +95,7 @@ export function PhoneTerminal(props: PhoneTerminalProps) {
     port.current = next;
   }, []);
   const [scope, setScope] = useState<HTMLDivElement | null>(null);
+  useEdgeSwipeBack(scope, back);
   const keyboard = useSoftKeyboard(scope);
   // A mouse-only device has no soft keyboard to ride on: its keys bar is opened and closed by hand (#287).
   const mouseOnly = useMouseOnly();
@@ -222,7 +224,7 @@ export function PhoneTerminal(props: PhoneTerminalProps) {
       <div
         ref={setScope}
         {...(arrive ? {} : { "data-arrived": "" })}
-        className="motion-arrive relative isolate flex h-dvh min-h-0 flex-col bg-card pr-(--safe-right) pl-(--safe-left) [--arrive-from:translateX(100%)] [--arrive-duration:var(--duration-push)] [--arrive-ease:var(--ease-standard)]"
+        className="motion-arrive relative isolate flex h-dvh min-h-0 flex-col bg-card pr-(--safe-right) pl-(--safe-left) motion-push"
       >
         {/* The header's session sheet carries the Read-only and Tabs rows (phone-session-extras.ts). */}
         <PhoneSessionExtrasContext value={extras}>

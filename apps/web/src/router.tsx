@@ -1,3 +1,4 @@
+import { reducedMotion } from "@doriface/ui";
 import { createRootRoute, createRoute, createRouter, Outlet, useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -13,6 +14,8 @@ import { JoinLanding } from "./pair/join-landing.tsx";
 import { SettingsRoute } from "./routes/settings-route.tsx";
 import { SettingsDialog, SettingsInDialog, SettingsSheet, useSettingsSheet } from "./settings/settings-dialog.tsx";
 import { WorkspaceRoute } from "./routes/workspace-route.tsx";
+import { pictureToLeave } from "./workspace/leave-motion.ts";
+import { UNDER_PUSH } from "./workspace/push-underlay.tsx";
 
 /** Where the settings body was scrolled to when its frame was taken out of the page, and which element scrolled. */
 interface KeptScroll {
@@ -59,6 +62,19 @@ function SettingsSlot({
 }
 
 /**
+ * The phone's Settings sheet is pushed over the workspace, which it hides at once (#879): a picture of the screen it
+ * covers stays under it for the push (DESIGN.md 6, Push), so the sheet never slides over an emptied page.
+ */
+function usePictureUnderSheet(sheet: boolean, workspace: RefObject<HTMLDivElement | null>): void {
+  useLayoutEffect(() => {
+    const screen = workspace.current?.firstElementChild;
+    if (!sheet || !(screen instanceof HTMLElement) || reducedMotion()) return;
+    if (!document.documentElement.hasAttribute("data-ready")) return;
+    pictureToLeave(screen, UNDER_PUSH)();
+  }, [sheet, workspace]);
+}
+
+/**
  * The workspace stays mounted under Settings, inert, so leaving Settings shows its terminals as they were: no pane
  * attaches again and replays its history (seconds over the relay), the scroll stays where it was, and the keyboard goes
  * back to the focused pane's terminal, as it did when the workspace mounted again. On a wide, tall enough screen Settings
@@ -70,6 +86,8 @@ function Root() {
   const settings = path === "/settings";
   const asSheet = useSettingsSheet();
   const sheet = settings && asSheet;
+  const workspace = useRef<HTMLDivElement>(null);
+  usePictureUnderSheet(sheet, workspace);
   const [frame] = useState(() => Object.assign(document.createElement("div"), { className: "h-full" }));
   const refocus = useRef<HTMLElement | null>(null);
   const scroll = useRef<KeptScroll | null>(null);
@@ -98,6 +116,7 @@ function Root() {
           the dialog is read (aria-modal). */}
       <div
         data-workspace
+        ref={workspace}
         className={sheet ? "invisible contents [&_*]:invisible!" : "contents"}
         inert={settings}
         aria-hidden={settings || undefined}

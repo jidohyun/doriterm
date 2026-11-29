@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { agentRow, endAgent, startShell } from "./agents.ts";
 import { seedSpaces } from "./layout-doc.ts";
+import { atRest } from "./at-rest.ts";
 import { expect, test } from "./fixtures.ts";
 import {
   expectTouchTargets,
@@ -26,6 +27,8 @@ async function openDown(page: Page, width: number) {
   await page.getByRole("banner").getByRole("button", { name: "New tab" }).click();
   const terminal = page.locator("[data-terminal]");
   await expect(terminal).toContainText("$", { timeout: 15_000 });
+  // The terminal slides in on New tab (#3024): boxes are read once it has landed.
+  await atRest(page);
   return terminal;
 }
 
@@ -46,7 +49,10 @@ for (const width of [390, 320]) {
     await expect(input).toBeFocused();
 
     await row(page).getByRole("button", { name: "Escape", exact: true }).tap();
-    await row(page).getByRole("button", { name: "Arrow up", exact: true }).tap();
+    // Up comes from the arrow pad, which its key in the strip opens over itself.
+    await row(page).getByRole("button", { name: "Arrow keys", exact: true }).tap();
+    await page.getByRole("group", { name: "Arrow keys", exact: true }).getByRole("button", { name: "Up arrow" }).tap();
+    await row(page).getByRole("button", { name: "Arrow keys", exact: true }).tap();
     await page.keyboard.press("Enter");
     await expect(terminal).toContainText("^[^[[A", { timeout: 10_000 });
     await expect(input).toBeFocused();

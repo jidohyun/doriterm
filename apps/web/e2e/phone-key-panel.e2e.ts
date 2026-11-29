@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { atRest } from "./at-rest.ts";
 import { expect, test } from "./fixtures.ts";
 import { fakeSoftKeyboard, key, keysBar, PHONE } from "./phone-key-bar.ts";
 
@@ -90,6 +91,8 @@ test("at 390 the keys are one panel with the keyboard down and up: the same stru
   await page.getByRole("banner").getByRole("button", { name: "New tab" }).click();
   const terminal = page.locator("[data-terminal]");
   await expect(terminal).toContainText("$", { timeout: 15_000 });
+  // The terminal slides in on New tab (#3024): boxes are read once it has landed.
+  await atRest(page);
 
   // Down: the panel sits under the terminal, on the screen's bottom (no tabs bar, #2879), its toggle raising the keyboard.
   await expect(keysBar(page).getByRole("button", { name: "Show keyboard", exact: true })).toBeVisible();
@@ -110,9 +113,10 @@ test("at 390 the keys are one panel with the keyboard down and up: the same stru
   expect(up.actions).toEqual(down.actions);
   expect(up.styles).toEqual(down.styles);
   expect(up.size).toEqual(down.size);
-  // Two pills in one row: paged keys first, then Actions in Herdr's order; the input card stays closed until toggled.
-  expect(up.actions).toEqual(["Return", "keyboard toggle", "Type in a field"]);
-  expect(up.order.slice(-3)).toEqual(["Return", "keyboard toggle", "Type in a field"]);
+  // One bar: the scrolling strip (Return, Switch session and Paste at its end), then the pinned pair; the input card
+  // stays closed until toggled.
+  expect(up.actions).toEqual(["Type in a field", "keyboard toggle"]);
+  expect(up.order.slice(-5)).toEqual(["Return", "Switch session", "Paste", "Type in a field", "keyboard toggle"]);
   await expect(keysBar(page).getByRole("textbox")).toHaveCount(0);
 
   // Down again: only the keyboard went.

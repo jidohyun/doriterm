@@ -1,3 +1,5 @@
+import { MOTION } from "@doriface/ui";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { inserted, ready } from "./motion-watch.ts";
@@ -17,13 +19,13 @@ test.describe("an iPad in portrait (medium)", () => {
     await ready(page);
     const opening = await inserted(page, "[data-sidebar-drawer]");
     await page.getByRole("button", { name: "Show sidebar" }).click();
-    expect((await opening()).motions).toContainEqual({ what: "transform", duration: 320 });
+    expect((await opening()).motions).toContainEqual({ what: "transform", duration: MOTION.push.duration });
     await expect(page.locator("[data-sidebar-drawer]")).toBeVisible();
 
     const closing = await inserted(page, "[data-leaving]:has(*)");
     await page.keyboard.press("Escape");
     const picture = await closing();
-    expect(picture.motions).toEqual([{ what: "transform", duration: 200 }]);
+    expect(picture.motions).toEqual([{ what: "transform", duration: MOTION.sheetOut.duration }]);
     expect(picture.opacity).toBe("1");
     await expect(page.locator("[data-sidebar-drawer]")).toHaveCount(0);
     await expect(page.locator("[data-leaving]")).toHaveCount(0);
@@ -65,7 +67,7 @@ test.describe("a desktop", () => {
 
     const closing = await inserted(page, "[data-leaving]:has(*)");
     await page.keyboard.press("Escape");
-    expect((await closing()).motions).toEqual([{ what: "opacity,transform", duration: 200 }]);
+    expect((await closing()).motions).toEqual([{ what: "opacity,transform", duration: MOTION.sheetOut.duration }]);
     await expect(page.locator("[data-leaving]")).toHaveCount(0);
   });
 
@@ -97,13 +99,21 @@ test.describe("a touch phone", () => {
     await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible({ timeout: 20_000 });
     await ready(page);
     const opening = await inserted(page, "[data-settings-sheet]");
+    const underlay = await inserted(page, "[data-leaving]");
     await page.getByRole("link", { name: "Settings" }).click();
-    expect((await opening()).motions).toContainEqual({ what: "transform", duration: 320 });
+    // Opaque: a push that also faded would show the list through the screen mid-slide.
+    expect((await opening()).motions).toEqual([{ what: "transform", duration: MOTION.push.duration }]);
+    // The workspace hides at once (#879); a still picture of the list lies under the sheet for the push.
+    const list = await underlay();
+    expect(list.firstInBody).toBe(true);
+    expect(list.motions).toEqual([{ what: "transform", duration: MOTION.push.duration }]);
+    await expect(page.locator("[data-workspace] h1")).toBeHidden();
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
 
     const closing = await inserted(page, "[data-leaving]");
     await page.keyboard.press("Escape");
     const picture = await closing();
-    expect(picture.motions).toEqual([{ what: "transform", duration: 200 }]);
+    expect(picture.motions).toEqual([{ what: "transform", duration: MOTION.back.duration }]);
     expect(picture.opacity).toBe("1");
     await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible();
     await expect(page.locator("[data-leaving]")).toHaveCount(0);
@@ -115,6 +125,61 @@ test.describe("a touch phone", () => {
     await page.getByRole("button", { name: "Back to agents" }).click();
     const picture = await closing();
     expect(picture.opacity).toBe("1");
-    expect(picture.motions).toEqual([{ what: "transform", duration: 200 }]);
+    expect(picture.motions).toEqual([{ what: "transform", duration: MOTION.back.duration }]);
+  });
+
+  test("New tab pushes the terminal screen in opaque, as the Back that leaves it slides it off", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible({ timeout: 20_000 });
+    await ready(page);
+    const opening = await inserted(page, ".motion-push");
+    const underlay = await inserted(page, "[data-leaving]");
+    await page.getByRole("banner").getByRole("button", { name: "New tab" }).click();
+    expect((await opening()).motions).toEqual([{ what: "transform", duration: MOTION.push.duration }]);
+    // The list stays still under the arriving screen for the push, so it never slides over an empty page.
+    const list = await underlay();
+    expect(list.firstInBody).toBe(true);
+    expect(list.motions).toEqual([{ what: "transform", duration: MOTION.push.duration }]);
+    await expect(page.locator("[data-leaving]")).toHaveCount(0);
+  });
+
+  test.describe("under reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+
+    test("the terminal's push cross-fades in place", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible({ timeout: 20_000 });
+      await ready(page);
+      const opening = await inserted(page, ".motion-push");
+      await page.getByRole("banner").getByRole("button", { name: "New tab" }).click();
+      const seen = await opening();
+      expect(seen.motions.map((motion) => motion.what)).toEqual(["opacity"]);
+      expect(seen.opacity).toBe("0");
+    });
+
+    test("a sheet cross-fades in place instead of appearing in one frame", async ({ page }) => {
+      await openPhoneTerminal(page);
+      const runs = await dialogTransitions(page);
+      await page
+        .getByRole("banner")
+        .getByRole("button", { name: /^Session actions for / })
+        .click();
+      expect(await runs()).toContain("opacity");
+    });
   });
 });
+
+/** The properties of the first transitions a dialog runs from now on, collected as the browser starts them. */
+async function dialogTransitions(page: Page): Promise<() => Promise<readonly string[]>> {
+  const watch = await page.evaluateHandle(() => ({
+    seen: new Promise<string[]>((resolve) => {
+      const names: string[] = [];
+      document.addEventListener("transitionrun", (event) => {
+        if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "dialog") return;
+        names.push(event.propertyName);
+        queueMicrotask(() => resolve(names));
+      });
+    }),
+  }));
+  return () => watch.evaluate((armed) => armed.seen);
+}
