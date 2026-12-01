@@ -161,9 +161,12 @@ export async function catchUp(
   const [lines, ...larger] = steps;
   if (lines === undefined) return UNKNOWN;
   const core = await readCoreHistory(connection, address, lines).catch(() => "moving" as const);
-  if (core === "full-screen") return { kind: "none" };
+  if (core === "full-screen") { const l: unknown = Reflect.get(globalThis, "__dbgBackfill"); if (Array.isArray(l)) l.push("full-screen"); return { kind: "none" }; }
   if (core === "moving") return UNKNOWN;
   const found = backfillOf(view, core);
+  const log: unknown = Reflect.get(globalThis, "__dbgBackfill");
+  if (Array.isArray(log))
+    log.push({ lines, viewLen: view.length, viewTail: view.slice(-6), coreLen: core.lines.length, whole: core.whole, coreHead: core.lines.slice(0, 4), coreTail: core.lines.slice(-6), kind: found.kind, added: "lines" in found ? found.lines.length : 0, addedHead: "lines" in found ? found.lines.slice(0, 4) : [] });
   if (found.kind !== "gap" || larger.length === 0) return found;
   return catchUp(connection, address, view, larger);
 }

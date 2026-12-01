@@ -23,11 +23,12 @@ function coreScreen(address: string): string {
 
 /** Call before the reconnect: the reattach hands the spec the view's history and screen as text (#2033). */
 async function watchViewText(page: Page): Promise<void> {
-  await page.evaluate(() => Reflect.set(window, "__dorifaceTerminalText", {}));
+  await page.evaluate(() => { Reflect.set(window, "__dorifaceTerminalText", {}); Reflect.set(window, "__dbgBackfill", []); });
 }
 
 /** The view's history and screen as lines, as the reattach left them. */
 async function viewLines(page: Page, address: string): Promise<string[]> {
+  console.log("DBG", JSON.stringify(await page.evaluate(() => Reflect.get(window, "__dbgBackfill"))));
   const text = await page.evaluate(
     (at) => (Reflect.get(window, "__dorifaceTerminalText") as Record<string, () => string>)[at]?.() ?? "",
     address,
