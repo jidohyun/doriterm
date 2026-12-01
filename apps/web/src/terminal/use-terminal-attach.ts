@@ -8,6 +8,7 @@ import { rosterFor } from "../roster/roster.ts";
 import { CursorResets } from "./cursor-reset.ts";
 import { readDisplay } from "./display.ts";
 import { reattachClear, useRepaintingCore } from "./reattach-clear.ts";
+import { type Backfill, backfillBytes, catchUp, viewHistoryLines } from "./history-backfill.ts";
 import { clearHistoryGap, noteHistoryGap } from "./history-gap-notice.ts";
 import { type EndHolder, fromEndOf, holdFromEnd, readerInputOn } from "./hold-view-from-end.ts";
 import { type HeldEntry, streamSink } from "./held-input.ts";
@@ -215,6 +216,13 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
       });
       Reflect.set(screens, address, () => drawn ?? screenText(ready));
     }
+    // A test hook as above (#2033): window.__dorifaceTerminalText, an object, gets each terminal's history and screen as
+    // text, lines joined as hc's terminal.read joins them. Inert in the product.
+    const texts: unknown = Reflect.get(globalThis, "__dorifaceTerminalText");
+    if (typeof texts === "object" && texts !== null)
+      Reflect.set(texts, address, () =>
+        [...viewHistoryLines(ready, Number.POSITIVE_INFINITY), screenText(ready)].join("\n"),
+      );
     // wterm pins the row height it measured at mount inline, over the stylesheet's font-size-derived one; without this
     // a font-size change (zoom, Settings) keeps the old row height, so the grid gains columns but never rows.
     ready.element.style.removeProperty("--term-row-height");
@@ -229,15 +237,27 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
     const resumed = attachedBefore.current || hostSize.attachDeferred() ? { resumed: true } : {};
     // A reattach to a view the core has painted keeps the history it holds and asks for the screen alone, as hc does
     // when it reattaches a viewer on another core: 2,000 lines again played the history back, over a MiB that a slow
-    // link hands over for longer than the replay's paint hold, so the view climbed through all of it (#1997). Lines that
-    // scrolled off the screen while the line was down are not added; the core has no cursor to resume from. A new view
-    // (Try again after a refused reattach) holds no history, so it asks for it as a first attach does.
+    // link hands over for longer than the replay's paint hold, so the view climbed through all of it (#1997). What
+    // scrolled off the core's screen meanwhile is read from the core's history first and added to the view's, so none
+    // of it is missing (history-backfill.ts, #2033). A view on its alternate screen scrolls nothing into history. A new
+    // view (Try again after a refused reattach) holds no history, so it asks for it as a first attach does.
     const keepsHistory = paintedView.current === ready;
     const history = keepsHistory ? 0 : HISTORY_LINES;
+    let backfill: Backfill = { kind: "none" };
+    const caughtUp =
+      keepsHistory && ready.bridge?.usingAltScreen() !== true
+        ? catchUp(connection, address, viewHistoryLines(ready))
+        : Promise.resolve(backfill);
     // A reattach after a reconnect keeps its screen and has the connection's own status; only a first attach says so.
     if (!attachedBefore.current) setOpening(true);
     const attachOwn = () =>
-      connection.attach({ terminal: address, cols, rows, history, display, ...resumed }, { autoCredit: false });
+      caughtUp.then((found) => {
+        backfill = found;
+        return connection.attach(
+          { terminal: address, cols, rows, history, display, ...resumed },
+          { autoCredit: false },
+        );
+      });
     // A view gone while it waited sends no attach of its own, which would only resize the pty to its size (#2496
     // review). An attach sent ahead with the terminal's run is still taken and closed: left open, it holds the core's
     // viewer at the gone view's size, the very bug above.
@@ -287,11 +307,12 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           if (fromEnd > 0) ready.holdScrollAway();
           pacer.drop();
           output.reset();
-          // Output that scrolled off the core's screen meanwhile is not in the kept history (#2033). A reconnect was
-          // already noted as the line went down (below).
+          // What scrolled off the core's screen meanwhile goes into the kept history before the repaint (#2033); only a
+          // range the core no longer holds is said to be missing.
           if (keepsHistory) {
-            noteHistoryGap(address, sameConnection ? "stream" : "reconnect");
-            ready.write(reattachClear(repaintingCore.current));
+            const lines = "lines" in backfill ? backfill.lines : [];
+            ready.write(reattachClear(repaintingCore.current) + backfillBytes(lines, ready.bridge?.getRows() ?? rows));
+            if (backfill.kind === "gap") noteHistoryGap(address, sameConnection ? "stream" : "reconnect");
           }
           // The repaint lands where the reader was: at the end for one who was following, in history for one who was not.
           endHold.current?.stop();
@@ -342,9 +363,6 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             pacer.streamClosed();
           }
           const end = terminalEnd(close);
-          // The line went down under a painted view: what it prints meanwhile may not reach the history. Said now, the
-          // note takes over the phone's Reconnecting line as the connection comes back, at its height (#2257).
-          if (end === "dropped" && paintedView.current === ready) noteHistoryGap(address, "reconnect");
           onEndNow.current?.(address, end);
           if (end === "lost") settle(null);
         });
