@@ -8,6 +8,7 @@ import { rosterFor } from "../roster/roster.ts";
 import { CursorResets } from "./cursor-reset.ts";
 import { readDisplay } from "./display.ts";
 import { reattachClear, useRepaintingCore } from "./reattach-clear.ts";
+import { countReattach } from "../perf/reattach-counts.ts";
 import { type Backfill, backfillBytes, catchUp, viewHistoryLines } from "./history-backfill.ts";
 import { clearHistoryGap, noteHistoryGap } from "./history-gap-notice.ts";
 import { type EndHolder, fromEndOf, holdFromEnd, readerInputOn } from "./hold-view-from-end.ts";
@@ -313,6 +314,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             const lines = "lines" in backfill ? backfill.lines : [];
             ready.write(reattachClear(repaintingCore.current) + backfillBytes(lines, ready.bridge?.getRows() ?? rows));
             if (backfill.kind === "gap") noteHistoryGap(address, sameConnection ? "stream" : "reconnect");
+            countReattach(backfill);
           }
           // The repaint lands where the reader was: at the end for one who was following, in history for one who was not.
           endHold.current?.stop();
