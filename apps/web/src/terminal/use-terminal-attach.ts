@@ -67,8 +67,10 @@ interface AttachSources {
 
 /**
  * An attach's first paint holds its replay: written as it arrives with the paint held, then drawn once it has
- * settled (D5, #812). hc marks no end of the replay (the stream is its first paint, then live bytes), so the hold ends
- * on a quiet gap, bounded by the replay caps. A view mounted anew (a phone crossing the layout breakpoint, a pane
+ * settled (D5, #812). The core's first paint ends with its end mark (the win32-input mode it writes last, ESC[?9001l or
+ * ESC[?9001h: packages/client/src/first-paint.ts), and the hold lets go once that mark is written, however slowly the
+ * paint arrives (replay-hold.ts, #3148, #3151); a stream that does not open with a core paint is held until a quiet
+ * gap, bounded by the replay caps. A view mounted anew (a phone crossing the layout breakpoint, a pane
  * opened on a terminal already running) has no screen to keep, but its replay covers the last 2,000 history lines,
  * and paced into view it walks them past the person at the bottom; held, it lands whole. A first attach that waited
  * out of view (a background tab, #1187) is held the same way, so the tab appears at the end of its history (#1588).
