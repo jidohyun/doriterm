@@ -101,9 +101,20 @@ test("a 12 MB file dropped from disk on a terminal of this computer is pasted as
   await expect(page.getByText(/Sending drop me\.bin/)).toHaveCount(0);
 });
 
-/** The file macOS's pasteboard holds now, read as any other app reads it; throws while it holds none. */
-const pasteboardFile = (): string =>
-  execFileSync("osascript", ["-e", "POSIX path of (the clipboard as «class furl»)"], { encoding: "utf8" }).trim();
+/**
+ * The file macOS's pasteboard holds now, read as any other app reads it, or "" while it holds none yet: osascript fails
+ * until the copy lands, and a poll whose callback throws stops at once instead of waiting (#3386).
+ */
+const pasteboardFile = (): string => {
+  try {
+    return execFileSync("osascript", ["-e", "POSIX path of (the clipboard as «class furl»)"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+};
 
 test("a file copied as Finder copies it and pasted with the app's own paste is pasted as its path, on a Mac", async () => {
   if (launched === undefined) throw new Error("the app did not launch");
