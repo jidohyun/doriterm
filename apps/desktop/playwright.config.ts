@@ -3,7 +3,9 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "e2e",
-  testMatch: "**/*.e2e.ts",
+  // [diag3381] temporary: repeat the flaky spec only
+  testMatch: "**/agent-browser-pane.e2e.ts",
+  repeatEach: 12,
   outputDir: "test-results",
   reporter: "list",
   timeout: 60_000,
