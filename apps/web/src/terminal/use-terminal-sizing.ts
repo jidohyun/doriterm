@@ -6,6 +6,7 @@ import { useTerminalConfig } from "../ghostty/config-store.ts";
 import { HostSize } from "./host-size.ts";
 import { keyboardHeight } from "./keyboard-inset.ts";
 import { pinchedConfig, usePinchFontSize } from "./pinch-font-store.ts";
+import { useDividerHold } from "./use-divider-hold.ts";
 import { useTerminalPinch } from "./use-terminal-pinch.ts";
 
 const touchScreen = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -57,6 +58,7 @@ export function useTerminalSizing(
   const [hostSize] = useState(() => new HostSize(touchScreen()));
   const [host] = useState(() => ({ size: hostSize, stream }));
   useTerminalPinch(wt, address, Number(single(config, "font-size")), host);
+  useDividerHold(wt, host);
   const inputStarts = useRef(() => {});
   inputStarts.current = () => {
     if (wt !== null) hostSize.inputStarts(stream.current, wt);
