@@ -1,0 +1,18 @@
+Heap snapshot, Chromium, dev d4b10921, after 1 Settings open/close then forced GC (desktop 1280x720).
+Detached <div data-setting-row> (closed Settings) retainer path, root first:
+
+Retainer 1 (kept scroll ref, apps/web/src/router.tsx Root -> SettingsSlot cleanup):
+  Window / app origin
+  <- HTMLDocument <- Range <- <div data-workspace class="contents"> .__reactFiber$...
+  <- FiberNode (Root) .memoizedState -> hook list .next x22 -> useRef .memoizedState .current
+  <- Object (KeptScroll) .viewport
+  <- <div data-id="base-ui-..-viewport" data-slot="settings-body">   (detached Settings body)
+  <- ... whole closed Settings tree (598 nodes kept, flat across 15 cycles)
+
+Retainer 2 (leave-motion fallback timer, apps/web/src/workspace/leave-motion.ts play()):
+  Window <- DOMTimerCoordinator <- DOMTimer <- ScheduledAction <- V8Function
+  <- closure remove .context -> scope .o
+  <- <div class="z-50 ... fixed inset-0 m-auto h-[min(88vh,72rem)]">   (the Settings dialog's leave picture, a full clone)
+  <- ... cloned Settings tree, kept until the timer fires although the motion already removed it
+
+Push/Back x20: no detached DOM roots; object heap +0.09 MB (same on dev and fix, inside A/A); nodes -1.
