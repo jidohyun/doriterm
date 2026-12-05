@@ -25,7 +25,7 @@ export interface ClientConnectOptions {
    * sessions per slot per 10 minutes, and only to the host that holds the slot.
    */
   readonly pairSlot?: string;
-  /** Test or internal traffic (`?cohort=`); default: the cohort this process declared, else none (product use). */
+  /** Test or internal traffic (`?traffic=`); default: the cohort this process declared, else none (product use). */
   readonly cohort?: RelayCohort | undefined;
   readonly pingIntervalMs?: number;
   readonly createSocket?: CreateSocket;

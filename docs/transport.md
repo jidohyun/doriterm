@@ -193,7 +193,7 @@ Relay passes (v1.6) are optional for a stand-in: one that ignores `?pass=1` and 
 
 ## Counting cohort
 
-A host uplink, and a client dial (`/v1/client/<hostId>`), may add `cohort=test` (e2e runs, CI) or `cohort=internal` (the operators' own machines) to its `/v1/host/<hostId>` query. The relay uses it only for its anonymous active counts: it counts that host, and every session to it, apart from product use; a client's own cohort decides how its device is counted, whatever the host's. Any other value, or none, counts as product use; the relay never refuses a connection over it. The host takes it from `DORITERM_RELAY_COHORT`, else `test` when `CI` is set, else the word in `relay-cohort` in its state dir, and its own client dials carry the same. The web app takes it from a build made by a test run, else from opening it once with `?relay-cohort=internal` (`none` opts out), which the device keeps.
+A host uplink, and a client dial (`/v1/client/<hostId>`), may add `traffic=test` (e2e runs, CI) or `traffic=internal` (the operators' own machines) to its `/v1/host/<hostId>` query. The relay uses it only for its anonymous active counts: it counts that host, and every session to it, apart from product use; a client's own cohort decides how its device is counted, whatever the host's. Any other value, or none, counts as product use; the relay never refuses a connection over it. The host takes it from `DORITERM_RELAY_COHORT`, else `test` when `CI` is set, else the word in `relay-cohort` in its state dir, and its own client dials carry the same. The web app takes it from a build made by a test run, else from opening it once with `?relay-cohort=internal` (`none` opts out), which the device keeps.
 
 ## Direct path
 

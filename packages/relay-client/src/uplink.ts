@@ -73,7 +73,7 @@ export interface UplinkOptions {
   readonly credit?: boolean;
   /** The host's relay passes (contract v1.6): with them the uplink asks for passes and presents proofs. */
   readonly proofs?: RelayProofs | undefined;
-  /** Test or internal traffic, which the relay counts apart from product use (`?cohort=`); unset for product use. */
+  /** Test or internal traffic, which the relay counts apart from product use (`?traffic=`); unset for product use. */
   readonly cohort?: RelayCohort | undefined;
 }
 

@@ -35,7 +35,7 @@ test.each(["test", "internal"] as const)(
   "an uplink with cohort %p dials ?cohort=%s beside its credit opt-in",
   async (cohort) => {
     const url = await dial(cohort);
-    expect(url.searchParams.get("cohort")).toBe(cohort);
+    expect(url.searchParams.get("traffic")).toBe(cohort);
     expect(url.searchParams.get("credit")).toBe("1");
   },
 );
@@ -47,7 +47,7 @@ test("an uplink without a cohort dials exactly as before: no cohort query", asyn
 });
 
 test("a cohort without credit is the only query", async () => {
-  expect((await dial("test", false)).search).toBe("?cohort=test");
+  expect((await dial("test", false)).search).toBe("?traffic=test");
 });
 
 test("a client dial carries the cohort this process declared, and none without one", async () => {
@@ -61,9 +61,9 @@ test("a client dial carries the cohort this process declared, and none without o
   };
   declareRelayCohort("internal");
   try {
-    expect((await clientDial()).searchParams.get("cohort")).toBe("internal");
+    expect((await clientDial()).searchParams.get("traffic")).toBe("internal");
   } finally {
     declareRelayCohort(undefined);
   }
-  expect((await clientDial()).searchParams.has("cohort")).toBe(false);
+  expect((await clientDial()).searchParams.has("traffic")).toBe(false);
 });
