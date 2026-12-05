@@ -161,7 +161,7 @@ export function CommandPalette({
         role="listbox"
         aria-label="Results"
         data-slot="palette-list"
-        className="max-h-[min(24rem,60dvh)] overflow-y-auto p-1.5"
+        className="max-h-[min(24rem,60dvh)] overflow-y-auto overscroll-contain p-1.5"
       >
         {visible.length === 0 ? (
           <p className="px-3 py-6 text-center text-prose text-muted-foreground">Nothing matches "{query}".</p>

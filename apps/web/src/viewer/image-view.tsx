@@ -163,7 +163,7 @@ export function ImageView({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="grid min-h-0 flex-1 touch-pan-x touch-pan-y place-items-center overflow-auto bg-canvas p-6 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="grid min-h-0 flex-1 touch-pan-x touch-pan-y place-items-center overflow-auto overscroll-contain bg-canvas p-6 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <img
           src={url}

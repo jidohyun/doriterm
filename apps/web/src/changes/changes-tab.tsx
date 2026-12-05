@@ -82,7 +82,7 @@ export function ChangesPhone(ctx: ChangesTabContext & { readonly onBack: () => v
         <h1 className="text-center text-lg font-semibold text-foreground">Changes</h1>
         <span aria-hidden />
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4" data-slot="changes-phone-body">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4" data-slot="changes-phone-body">
         {folder === null ? (
           <UnknownFolder />
         ) : (

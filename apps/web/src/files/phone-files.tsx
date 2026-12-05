@@ -66,7 +66,10 @@ export function PhoneFiles({ tree, title, where, recent, onBack, onSearch, onEnt
         <IconButton label="Search files" size="md" icon={<Search />} onClick={onSearch} />
       </header>
       <p className="shrink-0 truncate px-6 pb-2 text-xs text-muted-foreground">{where}</p>
-      <div data-slot="phone-files-list" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
+      <div
+        data-slot="phone-files-list"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4"
+      >
         {read.phase === "reading" ? (
           <p role="status" className="flex items-center gap-2 p-2 text-base text-muted-foreground">
             <Spinner /> Reading {title}…

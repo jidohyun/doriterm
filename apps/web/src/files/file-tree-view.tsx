@@ -127,7 +127,7 @@ export function FileTreeView({
       aria-label={`Files in ${rootName}`}
       data-slot="file-tree"
       className={cn(
-        "flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2 [--tree-indent:1rem]",
+        "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 pb-2 [--tree-indent:1rem]",
         // Root navigation focuses across async remounts, where browsers can lose :focus-visible.
         "focus:outline-2 focus:outline-solid focus:-outline-offset-2 focus:outline-ring",
       )}

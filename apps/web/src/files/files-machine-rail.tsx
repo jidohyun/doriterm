@@ -76,7 +76,7 @@ export function FilesMachineRail({ machines, currentOn, onSelect }: FilesMachine
         ref={listRef}
         role="listbox"
         aria-label="Machines"
-        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
+        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5"
       >
         {machines.map((machine, index) => {
           const selected = machine.on === currentOn;

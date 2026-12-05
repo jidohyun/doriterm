@@ -76,7 +76,7 @@ export function DevicesHub({ heading = true }: { readonly heading?: boolean }) {
   return (
     <section
       aria-label="Devices"
-      className="@container/hub flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-card"
+      className="@container/hub flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-card"
       data-slot="devices-hub"
     >
       <div className="flex w-full flex-col gap-6 px-4 py-8 @xl/hub:px-8">

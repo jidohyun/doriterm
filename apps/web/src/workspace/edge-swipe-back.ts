@@ -110,15 +110,28 @@ export function useEdgeSwipeBack(of: HTMLElement | null | RefObject<HTMLElement 
   const peek = useRef(peekBack);
   peek.current = peekBack;
   useEffect(() => {
-    const screen = of === null || of instanceof HTMLElement ? of : of.current;
-    if (screen === null || !matchMedia("(pointer: coarse)").matches) return;
+    const element = of === null || of instanceof HTMLElement ? of : of.current;
+    if (element === null || !matchMedia("(pointer: coarse)").matches) return;
+    // Named again, non-null, for the listeners below, which are hoisted declarations and so keep no narrowing.
+    const screen: HTMLElement = element;
     let swipe: Swipe | null = null;
     let cancelling = false;
+    // Only a touch that lands on the edge can become a swipe, so only it waits on this page for its moves: every other
+    // touch on the screen (a list or terminal scroll) stays passive and the compositor scrolls it on its own (#3459 P2).
+    const options = { capture: true, passive: false } as const;
+    const listen = (on: boolean): void => {
+      const change = on ? screen.addEventListener.bind(screen) : screen.removeEventListener.bind(screen);
+      change("touchmove", move, options);
+      change("touchend", end, options);
+      change("touchcancel", end, options);
+    };
     const start = (event: TouchEvent): void => {
       const touch = event.touches[0];
+      if (swipe !== null) listen(false);
       swipe = null;
       if (cancelling || event.touches.length !== 1 || touch === undefined) return;
       if (touch.clientX - screen.getBoundingClientRect().left > EDGE) return;
+      listen(true);
       const at = { x: touch.clientX, t: event.timeStamp };
       swipe = {
         x0: at.x,
@@ -131,13 +144,17 @@ export function useEdgeSwipeBack(of: HTMLElement | null | RefObject<HTMLElement 
         under: null,
       };
     };
-    const move = (event: TouchEvent): void => {
+    function move(event: TouchEvent): void {
       const touch = event.touches[0];
       if (swipe === null || cancelling || touch === undefined) return;
       const [dx, dy] = [touch.clientX - swipe.x0, touch.clientY - swipe.y0];
       if (!swipe.claimed) {
         const held = event.timeStamp - (swipe.samples[0]?.t ?? event.timeStamp) > HOLD;
-        if (held || (Math.abs(dy) > CLAIM && Math.abs(dy) >= dx)) swipe = null;
+        if (held || (Math.abs(dy) > CLAIM && Math.abs(dy) >= dx)) {
+          // A scroll or a long-press after all: the rest of this touch is the page's, passive again.
+          swipe = null;
+          listen(false);
+        }
         if (swipe === null || dx < CLAIM || dx < Math.abs(dy) * 1.2) return;
         swipe.claimed = true;
         cancelling = true;
@@ -151,27 +168,22 @@ export function useEdgeSwipeBack(of: HTMLElement | null | RefObject<HTMLElement 
       swipe.x = Math.max(0, dx);
       swipe.samples.push({ x: touch.clientX, t: event.timeStamp });
       paint(screen, swipe);
-    };
-    const end = (event: TouchEvent): void => {
+    }
+    function end(event: TouchEvent): void {
       const done = swipe;
       if (done === null || cancelling) return;
       swipe = null;
+      listen(false);
       if (!done.claimed) return;
       event.preventDefault();
       event.stopPropagation();
       const velocity = event.type === "touchcancel" ? -Infinity : releaseVelocity(done.samples);
       settle(screen, done, velocity, latest.current, peek.current);
-    };
-    const options = { capture: true, passive: false } as const;
+    }
     screen.addEventListener("touchstart", start, { capture: true, passive: true });
-    screen.addEventListener("touchmove", move, options);
-    screen.addEventListener("touchend", end, options);
-    screen.addEventListener("touchcancel", end, options);
     return () => {
       screen.removeEventListener("touchstart", start, { capture: true });
-      screen.removeEventListener("touchmove", move, { capture: true });
-      screen.removeEventListener("touchend", end, { capture: true });
-      screen.removeEventListener("touchcancel", end, { capture: true });
+      listen(false);
     };
   }, [of]);
 }

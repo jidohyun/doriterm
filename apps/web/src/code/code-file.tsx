@@ -69,7 +69,7 @@ export default function CodeFile({
       ref={view}
       items={items}
       options={options}
-      className={cn(CODE_CLASS, "min-h-0 flex-1 overflow-auto bg-card", className)}
+      className={cn(CODE_CLASS, "min-h-0 flex-1 overflow-auto overscroll-contain bg-card", className)}
     />
   );
 }

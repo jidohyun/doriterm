@@ -54,7 +54,7 @@ export function TabList({ className, ...props }: ClassNameless<ComponentProps<ty
         {...props}
         ref={list}
         className={cn(
-          "flex min-w-0 flex-1 snap-x snap-proximity items-center gap-1 overflow-x-auto [scrollbar-width:none]",
+          "flex min-w-0 flex-1 snap-x snap-proximity items-center gap-1 overflow-x-auto overscroll-contain [scrollbar-width:none]",
           className,
         )}
       />

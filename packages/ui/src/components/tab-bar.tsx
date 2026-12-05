@@ -19,7 +19,7 @@ export type { WorkspaceTab } from "./tab-item.tsx";
  * only then does the pinned group shrink and scroll, and a strip of only pinned tabs may use all of it (review of #2865).
  */
 const STRIP_GROUP = cn(
-  "relative flex min-w-0 items-center gap-[3px] overflow-x-auto overflow-y-hidden px-1 py-1 coarse:pr-2",
+  "relative flex min-w-0 items-center gap-[3px] overflow-x-auto overflow-y-hidden overscroll-contain px-1 py-1 coarse:pr-2",
   "data-overflow-start:[mask-image:linear-gradient(to_right,transparent,black_16px)]",
   "data-overflow-end:[mask-image:linear-gradient(to_right,black_calc(100%-16px),transparent)]",
   "data-overflow-start:data-overflow-end:[mask-image:linear-gradient(to_right,transparent,black_16px,black_calc(100%-16px),transparent)]",

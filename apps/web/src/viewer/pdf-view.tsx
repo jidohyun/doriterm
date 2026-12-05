@@ -176,7 +176,7 @@ export function PdfView({
         tabIndex={0}
         onKeyDown={onKeyDown}
         onScroll={onScroll}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-canvas p-6 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto overscroll-contain bg-canvas p-6 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         {failed !== null ? (
           <p className="text-sm text-muted-foreground">This PDF could not be opened: {failed}</p>

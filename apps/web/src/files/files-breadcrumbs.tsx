@@ -111,7 +111,7 @@ export function FilesPathBar({ folder, homes, onHome, onNavigate, leading }: Fil
               ? "linear-gradient(to right, black calc(100% - 1rem), transparent)"
               : undefined,
         }}
-        className="relative flex min-w-0 flex-1 items-center overflow-x-auto"
+        className="relative flex min-w-0 flex-1 items-center overflow-x-auto overscroll-contain"
       >
         <div
           ref={measureRef}

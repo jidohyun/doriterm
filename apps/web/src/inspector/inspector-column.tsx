@@ -28,7 +28,7 @@ export function InspectorColumn({ inspector }: { readonly inspector: Inspector }
             </Tab>
           ))}
         </TabList>
-        <div data-slot="inspector-body" className="min-h-0 flex-1 overflow-y-auto">
+        <div data-slot="inspector-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {tab.render(context)}
         </div>
       </Tabs>

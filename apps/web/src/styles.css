@@ -64,6 +64,8 @@
    (use-long-press-select.ts). */
 .wterm.wterm {
   touch-action: pan-y;
+  /* The scrollback's ends stop the drag: it never carries on to the page (Android's pull-to-refresh, #3459 P2). */
+  overscroll-behavior: contain;
 }
 
 .wterm.wterm::-webkit-scrollbar {

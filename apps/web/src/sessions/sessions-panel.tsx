@@ -55,7 +55,7 @@ export function SessionsPanel({ connection, host, heading = true }: SessionsPane
     });
   };
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto bg-background">
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background">
       {failure === null ? null : (
         <Notice tone="error" title="Restore stopped" className="mx-auto mt-6 max-w-5xl">
           {failure}

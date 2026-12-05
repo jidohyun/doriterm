@@ -180,7 +180,7 @@ export function FilesView({ connection, folder, on, saved, save, openPanel }: Fi
         {unavailable !== null ? (
           <div
             data-slot="files-machine-unavailable"
-            className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto"
+            className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto overscroll-contain"
           >
             <EmptyState
               icon={

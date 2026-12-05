@@ -114,7 +114,7 @@ export default function MarkdownView({
       </p>
     );
   return (
-    <div className="min-h-0 flex-1 overflow-auto bg-card" tabIndex={0}>
+    <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-card" tabIndex={0}>
       {/* oxlint-disable-next-line react/no-danger -- Words' output: raw HTML dropped, unsafe URL schemes rejected */}
       <div ref={ref} className="dt-markdown" onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />
     </div>

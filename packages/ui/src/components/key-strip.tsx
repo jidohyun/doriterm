@@ -69,7 +69,7 @@ export function KeyStrip({ children, onScroll }: KeyStripProps) {
       data-overflow-start={edges.start ? "" : undefined}
       data-overflow-end={edges.end ? "" : undefined}
       onScroll={onScroll}
-      className={`flex h-11 min-w-0 flex-1 items-center overflow-x-auto overscroll-x-contain px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${FADES}`}
+      className={`flex h-11 min-w-0 flex-1 items-center overflow-x-auto overscroll-contain px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${FADES}`}
     >
       {children}
     </div>

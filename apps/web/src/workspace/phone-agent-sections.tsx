@@ -33,7 +33,12 @@ export function PhoneFilterPills(props: {
 }) {
   const countOf = (value: PhoneAgentFilter): number => props.groups.find((group) => group.key === value)?.count ?? 0;
   return (
-    <div role="radiogroup" aria-label="Show agents" data-agent-filter className="flex gap-1.5 overflow-x-auto px-3">
+    <div
+      role="radiogroup"
+      aria-label="Show agents"
+      data-agent-filter
+      className="flex gap-1.5 overflow-x-auto overscroll-contain px-3"
+    >
       {PILLS.filter((pill) => pill.value === "all" || pill.value === props.filter || countOf(pill.value) > 0).map(
         (pill) => {
           const on = props.filter === pill.value;

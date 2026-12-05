@@ -21,7 +21,7 @@ export interface DialogProps {
 }
 
 /** Inside the viewport both ways: a 1rem margin each side, and a long question scrolls inside instead of off screen. */
-const popupClass = "w-[min(28rem,calc(100%-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto p-5";
+const popupClass = "w-[min(28rem,calc(100%-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-5";
 /** What a dialog opens in when it has one: the field it asks for, never a button. */
 const fieldSelector = "input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 const titleClass = "text-xl font-semibold text-foreground";
