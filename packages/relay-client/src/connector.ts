@@ -5,11 +5,14 @@ import { type CreateSocket, defaultCreateSocket, relaySocketUrl, roomRoundTrip }
 import { WebSocketLink } from "./websocket-link.ts";
 import {
   CloseCode,
+  COHORT_QUERY,
   CREDIT_QUERY,
+  declaredRelayCohort,
   HOST_ID_PATTERN,
   PAIR_SLOT_PATTERN,
   PING_INTERVAL_MS,
   PROOF_QUERY,
+  type RelayCohort,
   relayOriginOf,
 } from "./wire/index.ts";
 
@@ -22,6 +25,8 @@ export interface ClientConnectOptions {
    * sessions per slot per 10 minutes, and only to the host that holds the slot.
    */
   readonly pairSlot?: string;
+  /** Test or internal traffic (`?cohort=`); default: the cohort this process declared, else none (product use). */
+  readonly cohort?: RelayCohort | undefined;
   readonly pingIntervalMs?: number;
   readonly createSocket?: CreateSocket;
   /** How long the socket has to open, so a relay that never answers cannot hold a connect open; default {@link RELAY_CONNECT_TIMEOUT_MS}. */
@@ -130,6 +135,8 @@ function openSocket(
   const relayUrl = socketRelayUrl(options.relayUrl, index);
   const query = new URLSearchParams(pairSlot === undefined ? [] : [["pair", pairSlot]]);
   query.set(...CREDIT_QUERY);
+  const cohort = options.cohort ?? declaredRelayCohort();
+  if (cohort !== undefined) query.set(COHORT_QUERY, cohort);
   const relayOrigin = relayOriginOf(relaySocketUrl(options.relayUrl, "/"));
   const proof = options.proofs?.proof("client", hostId, relayOrigin);
   if (proof !== undefined) query.set(PROOF_QUERY, proof);

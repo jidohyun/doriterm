@@ -49,3 +49,21 @@ test("an uplink without a cohort dials exactly as before: no cohort query", asyn
 test("a cohort without credit is the only query", async () => {
   expect((await dial("test", false)).search).toBe("?cohort=test");
 });
+
+test("a client dial carries the cohort this process declared, and none without one", async () => {
+  const { connectRelayClient } = await import("./connector.ts");
+  const { declareRelayCohort } = await import("./wire/index.ts");
+  const clientDial = async (): Promise<URL> => {
+    dialed = Promise.withResolvers();
+    const link = await connectRelayClient({ relayUrl: `http://127.0.0.1:${relay.port}`, hostId: "a".repeat(26) });
+    link.close();
+    return dialed.promise;
+  };
+  declareRelayCohort("internal");
+  try {
+    expect((await clientDial()).searchParams.get("cohort")).toBe("internal");
+  } finally {
+    declareRelayCohort(undefined);
+  }
+  expect((await clientDial()).searchParams.has("cohort")).toBe(false);
+});

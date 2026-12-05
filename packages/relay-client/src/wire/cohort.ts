@@ -11,3 +11,15 @@ export type RelayCohort = (typeof RELAY_COHORTS)[number];
 /** The cohort `value` names, or undefined for none or any other text. */
 export const relayCohortOf = (value: string | null | undefined): RelayCohort | undefined =>
   RELAY_COHORTS.find((cohort) => cohort === value);
+
+let declared: RelayCohort | undefined;
+
+/**
+ * Declares this process's cohort once at start (a host from its env, a browser from its build or its opt-in): every
+ * client dial that names none carries it, so a test or internal device is counted apart from product use too.
+ */
+export function declareRelayCohort(cohort: RelayCohort | undefined): void {
+  declared = cohort;
+}
+
+export const declaredRelayCohort = (): RelayCohort | undefined => declared;

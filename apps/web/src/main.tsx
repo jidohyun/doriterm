@@ -35,7 +35,8 @@ import { followConnection } from "./push/push-settings.ts";
 import { runAction, setActionFallback, useKeymapDispatcher } from "./keys/dispatcher.ts";
 import { reportMenuKeys } from "./keys/menu-keys.ts";
 import { router } from "./router.tsx";
-import { guardedSessionStorage } from "./storage/guarded.ts";
+import { guardedLocalStorage, guardedSessionStorage } from "./storage/guarded.ts";
+import { startRelayCohort } from "./connection/relay-cohort.ts";
 import { keepStorageOnceOpen } from "./storage/keep-storage.ts";
 import { currentContainer, markWhenOpen, readStorageMark } from "./storage/storage-mark.ts";
 import { reloadIntoWaitingWorker, resumeUpdate } from "./update/reload-into-waiting.ts";
@@ -48,6 +49,7 @@ import { desktopSessionDeps, followRoster } from "./mesh/roster-refresh.ts";
 
 // First: a browser below the baseline is told to update before the app starts or connects (#556).
 checkBaseline();
+startRelayCohort(guardedLocalStorage(), location.search, import.meta.env["VITE_RELAY_COHORT"]);
 startAppearance();
 captureInstallPrompt();
 startEdgeProbe(location.search);

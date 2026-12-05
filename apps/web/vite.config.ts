@@ -85,6 +85,9 @@ export default defineConfig({
   define: {
     "import.meta.env.VITE_BUILD_VERSION": JSON.stringify(buildVersion),
     "import.meta.env.VITE_BUILD_SHA": JSON.stringify(process.env["DORIFACE_BUILD_COMMIT"] || ""),
+    // A build made by a test run (markTestTraffic) counts its devices as test traffic on the relay; a release build
+    // never sets it.
+    "import.meta.env.VITE_RELAY_COHORT": JSON.stringify(process.env["DORITERM_RELAY_COHORT"] || ""),
   },
   resolve: {
     // The page and its workers must configure Zod before typevault constructs any schemas.

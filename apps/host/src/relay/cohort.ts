@@ -1,4 +1,4 @@
-import { type RelayCohort, relayCohortOf } from "@doriface/relay-client";
+import { declareRelayCohort, type RelayCohort, relayCohortOf } from "@doriface/relay-client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -26,4 +26,14 @@ export function relayCohort(
     throw error;
   }
   return relayCohortOf(file.trim());
+}
+
+/** Resolves the cohort and declares it for this process, so the host's own client dials (mesh, connect) carry it too. */
+export function declaredCohort(
+  env: Readonly<Record<string, string | undefined>>,
+  stateDir: string,
+): RelayCohort | undefined {
+  const cohort = relayCohort(env, stateDir);
+  declareRelayCohort(cohort);
+  return cohort;
 }

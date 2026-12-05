@@ -17,7 +17,7 @@ import { type Host, HOST_VERSION, type HostOptions } from "./host-types.ts";
 import { listenError, StartupError } from "./startup-error.ts";
 import { type StartedPart, stopStarted } from "./stop-started.ts";
 import { assertListenAllowed, formatHost } from "./listen.ts";
-import { relayCohort } from "./relay/cohort.ts";
+import { declaredCohort } from "./relay/cohort.ts";
 import { HostUplink } from "./relay/host-uplink.ts";
 import { openRelayPasses } from "./relay/relay-passes.ts";
 import { RelaySessionWire } from "./relay/session-wire.ts";
@@ -77,7 +77,7 @@ async function serve(
           relayUrl: options.relay.url,
           createSocket: options.relay.createSocket,
           proofs,
-          cohort: relayCohort(options.env ?? process.env, stateDir),
+          cohort: declaredCohort(options.env ?? process.env, stateDir),
           identity,
           log: options.log,
         });
