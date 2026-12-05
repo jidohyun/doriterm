@@ -8,11 +8,14 @@
  * It registers four throwaway hosts on the relay (scratch state, removed at the end, also on Ctrl-C) and needs the
  * mesh commands, so it refuses to start on a branch that lacks them. Exit 0 only when all 12 pairs came back.
  */
+import { markTestTraffic } from "../../apps/host/src/testing/test-cohort.ts";
 import { DEFAULT_RELAY_URL } from "../../packages/crypto/src/index.ts";
 import { parseArgs } from "node:util";
 import { detect, missing } from "../../tests/relay/support/mesh/capabilities.ts";
 import { directedPairs, echoAll, untilFullMesh } from "../../tests/relay/support/mesh/echo.ts";
 import { HOST_NAMES, type Mesh, startMesh } from "../../tests/relay/support/mesh/mesh.ts";
+
+markTestTraffic();
 
 const INTERRUPTED = 130;
 

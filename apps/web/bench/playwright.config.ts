@@ -1,7 +1,10 @@
+import { markTestTraffic } from "../../host/src/testing/test-cohort.ts";
 import { RUN_DIR } from "../e2e/run-dir.ts";
 import { defineConfig } from "@playwright/test";
 import { join } from "node:path";
 import { E2E_WEB_PORT } from "../e2e/config.ts";
+
+markTestTraffic();
 
 /**
  * The render bench (#670): the e2e suite's real host and core (one worker, so one host), the web app either built from

@@ -191,6 +191,10 @@ Relay passes (v1.6) are optional for a stand-in: one that ignores `?pass=1` and 
 | `PASS_REQUEST_S`        | 60      | at most one PASS frame per uplink per this long       |
 | `PASS_KEYS_UNAVAILABLE` | unset   | `1`: every key read fails (the key-store outage path) |
 
+## Counting cohort
+
+A host uplink may add `cohort=test` (e2e runs, CI) or `cohort=internal` (the operators' own machines) to its `/v1/host/<hostId>` query. The relay uses it only for its anonymous active counts: it counts that host, and every session to it, apart from product use. Any other value, or none, counts as product use; the relay never refuses a connection over it. The host takes it from `DORITERM_RELAY_COHORT`, else `test` when `CI` is set, else the word in `relay-cohort` in its state dir.
+
 ## Direct path
 
 - The host also serves `GET /v1/e2ee` (WebSocket) on its LAN listener, speaking the same record layer without the relay header. Because every byte is authenticated, this endpoint may bind non-loopback. The plaintext `/v1/hc` stays loopback-only. It accepts session kinds `0x01` and `0x03`; it closes kind `0x02` (typed-code pairing, which needs the relay's budget) with 4401 without answering.

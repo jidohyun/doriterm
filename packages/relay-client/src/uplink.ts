@@ -12,6 +12,7 @@ import {
   authMessage,
   CHALLENGE_BYTES,
   CloseCode,
+  COHORT_QUERY,
   CREDIT_QUERY,
   decodeMux,
   encodeAuthAnswer,
@@ -26,6 +27,7 @@ import {
   MuxType,
   PING_INTERVAL_MS,
   PONG,
+  type RelayCohort,
   relayOriginOf,
 } from "./wire/index.ts";
 
@@ -71,6 +73,8 @@ export interface UplinkOptions {
   readonly credit?: boolean;
   /** The host's relay passes (contract v1.6): with them the uplink asks for passes and presents proofs. */
   readonly proofs?: RelayProofs | undefined;
+  /** Test or internal traffic, which the relay counts apart from product use (`?cohort=`); unset for product use. */
+  readonly cohort?: RelayCohort | undefined;
 }
 
 /**
@@ -119,8 +123,11 @@ export class Uplink {
   private constructor(hostId: string, options: UplinkOptions) {
     this.hostId = hostId;
     this.#options = options;
-    const query = options.credit === false ? "" : `?${CREDIT_QUERY.join("=")}`;
-    this.#url = relaySocketUrl(options.relayUrl, `/v1/host/${hostId}${query}`);
+    const query = new URLSearchParams();
+    if (options.credit !== false) query.set(...CREDIT_QUERY);
+    if (options.cohort !== undefined) query.set(COHORT_QUERY, options.cohort);
+    const search = query.size === 0 ? "" : `?${query.toString()}`;
+    this.#url = relaySocketUrl(options.relayUrl, `/v1/host/${hostId}${search}`);
     this.#relayOrigin = relayOriginOf(this.#url);
     this.stopped = this.#stop.promise;
     const { proofs } = options;

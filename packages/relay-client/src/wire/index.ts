@@ -1,5 +1,6 @@
 export { fromBase64Url, toBase64Url } from "./base64url.ts";
 export { CloseCode, sendableCloseCode } from "./close-codes.ts";
+export { COHORT_QUERY, RELAY_COHORTS, type RelayCohort, relayCohortOf } from "./cohort.ts";
 export { CREDIT_QUERY, encodeCreditText, parseCreditText, SESSION_WINDOW_BYTES } from "./credit.ts";
 export {
   ACK_INTERVAL_BYTES,

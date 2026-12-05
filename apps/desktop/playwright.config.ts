@@ -1,5 +1,8 @@
+import { markTestTraffic } from "../host/src/testing/test-cohort.ts";
 import { RUN_DIR } from "./e2e/run-dir.ts";
 import { defineConfig } from "@playwright/test";
+
+markTestTraffic();
 
 export default defineConfig({
   testDir: "e2e",

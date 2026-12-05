@@ -1,6 +1,9 @@
+import { markTestTraffic } from "../../host/src/testing/test-cohort.ts";
 import { defineConfig } from "@playwright/test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+markTestTraffic();
 
 /**
  * The relay soak (#403): this machine's Chromium runs the web app against a real host reached through a real relay,

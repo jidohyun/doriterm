@@ -1,8 +1,11 @@
+import { markTestTraffic } from "../host/src/testing/test-cohort.ts";
 import { RUN_DIR } from "./e2e/run-dir.ts";
 import { availableParallelism } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
 import { join } from "node:path";
 import { E2E_LAYOUT_PORT, E2E_WEB_PORT } from "./e2e/config.ts";
+
+markTestTraffic();
 
 /** This run's build, apart from any other run's in the same checkout. */
 const WEB_OUT = join(RUN_DIR, `doriface-web-e2e-${E2E_WEB_PORT}-dist`);

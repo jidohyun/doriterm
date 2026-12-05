@@ -2,6 +2,7 @@ import type { HostIdentity } from "@doriface/crypto";
 import {
   type CreateSocket,
   ed25519Signer,
+  type RelayCohort,
   type RelayProofs,
   LinkClosedError,
   type SessionLink,
@@ -19,6 +20,8 @@ export interface HostUplinkOptions {
   readonly createSocket?: CreateSocket | undefined;
   /** This host's relay passes (contract v1.6): the uplink asks for passes and presents proofs. */
   readonly proofs?: RelayProofs | undefined;
+  /** Test or internal traffic, counted by the relay apart from product use (relay/cohort.ts). */
+  readonly cohort?: RelayCohort | undefined;
 }
 
 export interface UplinkHandlers {
@@ -72,7 +75,7 @@ export class HostUplink implements PairingSlotRegistrar {
   }
 
   async start(handlers: UplinkHandlers): Promise<void> {
-    const { relayUrl, identity, createSocket, proofs, log } = this.#options;
+    const { relayUrl, identity, createSocket, proofs, cohort, log } = this.#options;
     // One line per kind of refusal and uplink connection: a relay that floods OPENs cannot flood the log as well.
     let told = new Set<SessionRefusal["reason"]>();
     this.#uplink = await Uplink.start({
@@ -98,6 +101,7 @@ export class HostUplink implements PairingSlotRegistrar {
       },
       ...(createSocket === undefined ? {} : { createSocket }),
       ...(proofs === undefined ? {} : { proofs }),
+      ...(cohort === undefined ? {} : { cohort }),
     });
   }
 
@@ -153,7 +157,10 @@ export class HostUplink implements PairingSlotRegistrar {
     const { log, relayUrl } = this.#options;
     switch (state.state) {
       case "connecting":
-        if (state.attempt === 0) log(`relay: connecting to ${relayUrl}`);
+        if (state.attempt === 0) {
+          const { cohort } = this.#options;
+          log(`relay: connecting to ${relayUrl}${cohort === undefined ? "" : ` (counted as ${cohort} traffic)`}`);
+        }
         return;
       case "answered":
         return log(`relay: connected to ${relayUrl}`);

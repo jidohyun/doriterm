@@ -1,3 +1,4 @@
+import { COHORT_VAR } from "../relay/cohort.ts";
 import { encodeFrame, FrameKind, RPC_CHANNEL } from "@doriface/protocol";
 import { onTestFinished } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -157,6 +158,8 @@ export function createHcSession(prefix: string, extra: Readonly<Record<string, s
     XDG_RUNTIME_DIR: join(dir, "run"),
     // A deep $TMPDIR (macOS) pushes the default socket path past the 103-byte sun_path limit.
     HC_SOCKET: socket,
+    // A scratch session's hosts are test traffic to any relay they reach (relay/cohort.ts).
+    [COHORT_VAR]: "test",
     ...extra,
   };
   const session: HcSession = {
