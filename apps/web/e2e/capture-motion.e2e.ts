@@ -2,12 +2,9 @@
 // trace and once with every frame it paints kept, for a slowed replay. CAPTURE=1 bunx playwright test capture-motion
 // Output: $MOTION_OUT (default test-results/motion)/<case>.json (trace), <case>/NNN.png (every painted frame) and
 // <case>-frames.json (each frame's time and the action's).
-import type { BrowserContext, Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { E2E_HOST_PORT, E2E_TOKEN } from "./config.ts";
-import { clearLayouts } from "./layout-doc.ts";
-import { pinFonts } from "./pinned-fonts.ts";
+import { connectedPage } from "./connected-page.ts";
 import { test } from "./fixtures.ts";
 import { startTrace, stopTrace, summarize } from "./motion-trace.ts";
 import { CASES } from "./capture-motion-cases.ts";
@@ -19,20 +16,6 @@ const OUT = process.env["MOTION_OUT"] ?? join(import.meta.dirname, "../test-resu
 mkdirSync(OUT, { recursive: true });
 
 const only = process.env["MOTION_CASES"]?.split(",");
-
-/** A page connected to this worker's e2e host, as the `page` fixture makes one. */
-const connectedPage = async (context: BrowserContext): Promise<Page> => {
-  const page = await context.newPage();
-  await pinFonts(page);
-  const settings = { mode: "loopback", relayUrl: "", directUrl: "", hostId: "", token: E2E_TOKEN };
-  const loopbackUrl = `ws://127.0.0.1:${E2E_HOST_PORT}/v1/hc`;
-  await page.addInitScript(
-    (value) => localStorage.setItem("doriface.connection", value),
-    JSON.stringify({ ...settings, loopbackUrl }),
-  );
-  clearLayouts();
-  return page;
-};
 
 for (const motion of CASES.filter((c) => only === undefined || only.includes(c.name))) {
   test(motion.name, async ({ browser }) => {
