@@ -32,7 +32,7 @@ async function dial(cohort: RelayCohort | undefined, credit?: boolean): Promise<
 }
 
 test.each(["test", "internal"] as const)(
-  "an uplink with cohort %p dials ?cohort=%s beside its credit opt-in",
+  "an uplink with cohort %p dials ?traffic=%s beside its credit opt-in",
   async (cohort) => {
     const url = await dial(cohort);
     expect(url.searchParams.get("traffic")).toBe(cohort);
