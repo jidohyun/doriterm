@@ -66,6 +66,9 @@ export class PaneCdpGateway {
   #end(id: string): void {
     const grant = this.#grants.get(id);
     if (grant === undefined) return;
+    console.error(
+      `[diag3381] ${new Date().toISOString()} main: grant ended ${id}, closing ${grant.sockets.size} agent connection(s)`,
+    ); // [diag3381]
     this.#grants.delete(id);
     for (const socket of grant.sockets) socket.destroy();
     const contents = this.#contents(id);
