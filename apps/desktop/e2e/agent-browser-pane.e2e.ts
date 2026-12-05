@@ -24,9 +24,6 @@ const PAGES: Record<string, string> = {
 
 const HOLD = "local/tb-b/p-b";
 
-// [diag3381] temporary step markers, removed before READY.
-const diag = (step: string): void => console.log(`[diag3381] ${new Date().toISOString()} test: ${step}`);
-
 // What the test started, stopped after it even when it times out: a timed-out test function never reaches its own
 // `finally`, and its core would outlive the run (#3381).
 let launched: ElectronApplication | undefined;
@@ -78,7 +75,6 @@ async function cdpClient(port: number, secret: string) {
   // A connection the app closes answers nothing more: a command still waiting fails, naming itself, rather than hang.
   const closed = new Promise<void>((resolve) =>
     socket.once("close", () => {
-      diag(`agent socket closed with ${waiting.size} waiting`);
       for (const each of waiting.values())
         each.reject(new Error(`the pane's CDP closed before ${each.method} was answered`));
       waiting.clear();
@@ -175,12 +171,6 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   });
   const app = await electron.launch(await launchOptions([`--user-data-dir=${join(scratch, "profile")}`], { env }));
   launched = app;
-  // [diag3381] temporary: the host logs its mesh admission on the app's stdout
-  let admitted = false;
-  app.process().stdout?.on("data", (chunk: Buffer) => {
-    if (chunk.toString("utf8").includes("mesh: admitted")) admitted = true;
-  });
-  diag("launched");
   const page = await app.firstWindow();
   await page.getByRole("button", { name: "Use this computer" }).click({ timeout: 60_000 });
   await pressNewTab(page, { timeout: 60_000 });
@@ -199,7 +189,6 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   await expect(page.getByText("review-agent is driving this pane")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("status").filter({ hasText: "is driving" })).toHaveCount(1);
   await expect.poll(() => typeof Reflect.get(Object(hold()["endpoint"]), "port"), { timeout: 30_000 }).toBe("number");
-  diag("granted");
   const port = Number(Reflect.get(Object(hold()["endpoint"]), "port"));
   await shoot("1-asked");
 
@@ -207,13 +196,6 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   const stranger = await cdpClient(port, "not the secret");
   await stranger.closed;
 
-  // [diag3381] temporary: let the mesh admission land while the agent holds the pane
-  await expect
-    .poll(() => admitted, { timeout: 30_000 })
-    .toBe(true)
-    .catch(() => diag("no mesh admission within 30 s"));
-  diag(`after admission wait, admitted=${String(admitted)}`);
-  diag("agent connecting");
   const agent = await cdpClient(port, secret);
   const targets = result(await agent.send("Target.getTargets"))["targetInfos"];
   expect(Array.isArray(targets) ? targets.map((each) => Reflect.get(Object(each), "url")) : null).toEqual([`${base}/`]);
@@ -245,13 +227,11 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
     await agent.send("Input.dispatchMouseEvent", { ...press, type: "mouseReleased" }, sessionId);
   };
   // A click on a real link navigates the pane (the how-to recording saw one that did not).
-  diag("clicking link");
   await click("#go");
   await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([`${base}/form`, `${base}/other`]);
   await expect.poll(() => evaluate("document.readyState === 'complete' && document.title")).toBe("Form");
   await shoot("2-link-clicked");
 
-  diag("typing");
   await click("#name");
   await agent.send("Input.insertText", { text: "Doriterm" }, sessionId);
   await click("#greet");
@@ -261,7 +241,6 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
 
   // A key the agent sends is the page's, never the app's (#3356): the app's close-pane chord sent over the agent's
   // connection closes no pane, though the same chord from the person's keyboard would.
-  diag("after shot 3");
   const panes = await page.locator("[data-pane-kind]").count();
   await paneText(
     app,
@@ -272,7 +251,6 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
     process.platform === "darwin"
       ? { modifiers: 4 | 8, key: "w", code: "KeyW", windowsVirtualKeyCode: 87 }
       : { modifiers: 2 | 8, key: "X", code: "KeyX", windowsVirtualKeyCode: 88 };
-  diag("close chord");
   await agent.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...close }, sessionId);
   await agent.send("Input.dispatchKeyEvent", { type: "keyUp", ...close }, sessionId);
   // The page got it (its own keydown), and the app's page never did: no pane closed.
@@ -280,15 +258,12 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   await expect(page.locator("[data-pane-kind]")).toHaveCount(panes);
   await expect(page.getByText("review-agent is driving this pane")).toBeVisible();
 
-  diag("agent screenshot");
   const shot = String(result(await agent.send("Page.captureScreenshot", { format: "png" }, sessionId))["data"]);
   expect(Buffer.from(shot, "base64").subarray(1, 4).toString()).toBe("PNG");
   writeFileSync(test.info().outputPath("agent-screenshot.png"), Buffer.from(shot, "base64"));
 
   // Take back: the connection closes, the debugger lets go, the hold is gone and the chip with it.
-  diag("take back");
   await page.getByRole("button", { name: "Take back" }).click();
-  diag("awaiting agent closed");
   await agent.closed;
   await expect(page.getByText("is driving this pane")).toHaveCount(0);
   await expect.poll(() => Object.keys(hold()).length).toBe(0);
@@ -309,6 +284,5 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
         ),
     )
     .toBe("refused");
-  diag("done");
   await shoot("4-taken-back");
 });

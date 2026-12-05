@@ -86,31 +86,6 @@ test("taking the pane back closes the agent's connection, detaches the debugger 
   await new Promise<void>((resolve) => refused.once("error", () => resolve()));
 });
 
-test("the same grant asked again keeps the agent's connection and port; a new key replaces it (#3381)", async () => {
-  const pane = fakeContents();
-  const gateway = new PaneCdpGateway(() => pane.contents);
-  try {
-    const { port } = await gateway.grant("tb/p1", keyOf("s"));
-    const agent = await client(port);
-    agent.send({ secret: "s" });
-    const first = agent.next();
-    agent.send({ id: 1, method: "Browser.getVersion" });
-    await first;
-
-    expect(await gateway.grant("tb/p1", keyOf("s"))).toEqual({ port });
-    const second = agent.next();
-    agent.send({ id: 2, method: "Browser.getVersion" });
-    expect(Reflect.get(Object(await second), "id")).toBe(2);
-    expect(pane.attached()).toBe(true);
-
-    await gateway.grant("tb/p1", keyOf("other"));
-    await agent.closed;
-    expect(pane.attached()).toBe(false);
-  } finally {
-    await gateway.stop();
-  }
-});
-
 test("a grant names a pane that exists and a SHA-256 key", async () => {
   const gateway = new PaneCdpGateway(() => undefined);
   await expect(gateway.grant("tb/p1", keyOf("s"))).rejects.toThrow("no browser pane");

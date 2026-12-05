@@ -48,15 +48,10 @@ export class PaneCdpGateway {
     this.#contents = contents;
   }
 
-  /**
-   * Grants pane `id` to whoever holds the secret whose SHA-256 is `key` (hex). A grant with a new key replaces the old
-   * one; the same grant asked again (the page answering it a second time) keeps the agent's connections (#3381).
-   */
+  /** Grants pane `id` to whoever holds the secret whose SHA-256 is `key` (hex); a new grant replaces the old one. */
   async grant(id: string, key: string): Promise<{ readonly port: number }> {
     if (!/^[0-9a-f]{64}$/.test(key)) throw new Error("a grant key is a SHA-256 in hex");
     if (this.#contents(id) === undefined) throw new Error("no browser pane with that id");
-    const held = this.#grants.get(id);
-    if (held !== undefined && sameKey(held.key, Buffer.from(key, "hex"))) return { port: await this.#listen() };
     this.#end(id);
     this.#grants.set(id, { key: Buffer.from(key, "hex"), sockets: new Set(), attached: false });
     return { port: await this.#listen() };
@@ -71,9 +66,6 @@ export class PaneCdpGateway {
   #end(id: string): void {
     const grant = this.#grants.get(id);
     if (grant === undefined) return;
-    console.error(
-      `[diag3381] ${new Date().toISOString()} main: grant ended ${id}, closing ${grant.sockets.size} agent connection(s)`,
-    ); // [diag3381]
     this.#grants.delete(id);
     for (const socket of grant.sockets) socket.destroy();
     const contents = this.#contents(id);

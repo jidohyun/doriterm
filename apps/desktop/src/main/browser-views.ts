@@ -105,7 +105,6 @@ export class BrowserViews {
       if (!this.#locked) lockBrowserSession();
       this.#locked = true;
       view = this.#create(id);
-      console.error(`[diag3381] ${new Date().toISOString()} main: view created ${id} ${url}`); // [diag3381]
       void view.webContents.loadURL(url);
     } else {
       // A view can outlive the page that last listened to it: a show still in flight from the page a reload replaced
@@ -140,7 +139,6 @@ export class BrowserViews {
   close(id: string): void {
     const view = this.#views.get(id);
     if (view === undefined) return;
-    console.error(`[diag3381] ${new Date().toISOString()} main: view closed ${id}`); // [diag3381]
     this.hide(id);
     this.#closed(id);
     this.#views.delete(id);

@@ -47,12 +47,10 @@ export function registerBrowserIpc(origin: string, views: BrowserViews, agents: 
   ipcMain.handle(BrowserChannel.grant, (event, id: unknown, key: unknown) => {
     assertAppFrame(event, origin);
     if (typeof key !== "string") throw new Error("a grant key is a SHA-256 in hex");
-    console.error(`[diag3381] ${new Date().toISOString()} main: grant ${String(id)}`); // [diag3381]
     return agents.grant(paneId(id), key);
   });
   ipcMain.handle(BrowserChannel.revoke, (event, id: unknown) => {
     assertAppFrame(event, origin);
-    console.error(`[diag3381] ${new Date().toISOString()} main: revoke ${String(id)}`); // [diag3381]
     agents.revoke(paneId(id));
   });
   ipcMain.handle(BrowserChannel.snapshot, (event, id: unknown) => {
