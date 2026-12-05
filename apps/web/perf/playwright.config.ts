@@ -6,14 +6,16 @@ import { E2E_WEB_PORT } from "../e2e/config.ts";
 /**
  * The scenario harness (#3459 M1): the e2e suite's real host and core (one worker, so one host), the web app either built
  * from this checkout or, with PERF_WEB_DIST, a build made beforehand, served as it is. perf/run.ts runs it base against
- * candidate; see perf/README.md. Two phone profiles: Chromium at 393x852@3 (the 4x CPU throttle is set per page, see
- * phone-test.ts) and WebKit at the same size, unthrottled, as #3459 measured them.
+ * candidate; see perf/README.md. One project per surface (perf/scenario.ts): the phone at 393x852@3 on Chromium (the 4x
+ * CPU throttle is set per page, see fixtures.ts) and on WebKit unthrottled, as #3459 measured them, and the desktop window
+ * at the e2e suite's 1280x720 on both.
  */
 const WEB = join(import.meta.dirname, "..");
 const PREBUILT = process.env["PERF_WEB_DIST"];
 const OUT = PREBUILT ?? join(RUN_DIR, `doriface-web-perf-${E2E_WEB_PORT}-dist`);
 const PREVIEW = `bunx --bun vite preview --outDir ${OUT} --host 127.0.0.1 --port ${E2E_WEB_PORT} --strictPort`;
 const PHONE = { viewport: { width: 393, height: 852 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+const WINDOW = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
 /** WebKit on Linux reads navigator.onLine from NetworkManager unless told otherwise (see playwright.config.ts, #636). */
 const WEBKIT_ENV = { ...process.env, GIO_USE_NETWORK_MONITOR: "netlink" };
 
@@ -40,6 +42,8 @@ export default defineConfig({
   projects: [
     { name: "chromium-phone", use: { browserName: "chromium", ...PHONE } },
     { name: "webkit-phone", use: { browserName: "webkit", ...PHONE, launchOptions: { env: WEBKIT_ENV } } },
+    { name: "chromium-desktop", use: { browserName: "chromium", ...WINDOW } },
+    { name: "webkit-desktop", use: { browserName: "webkit", ...WINDOW, launchOptions: { env: WEBKIT_ENV } } },
   ],
   webServer: {
     command: PREBUILT === undefined ? `bunx --bun vite build --outDir ${OUT} --emptyOutDir && ${PREVIEW}` : PREVIEW,
