@@ -175,6 +175,11 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   });
   const app = await electron.launch(await launchOptions([`--user-data-dir=${join(scratch, "profile")}`], { env }));
   launched = app;
+  // [diag3381] temporary: the host logs its mesh admission on the app's stdout
+  let admitted = false;
+  app.process().stdout?.on("data", (chunk: Buffer) => {
+    if (chunk.toString("utf8").includes("mesh: admitted")) admitted = true;
+  });
   diag("launched");
   const page = await app.firstWindow();
   await page.getByRole("button", { name: "Use this computer" }).click({ timeout: 60_000 });
@@ -202,6 +207,12 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   const stranger = await cdpClient(port, "not the secret");
   await stranger.closed;
 
+  // [diag3381] temporary: let the mesh admission land while the agent holds the pane
+  await expect
+    .poll(() => admitted, { timeout: 30_000 })
+    .toBe(true)
+    .catch(() => diag("no mesh admission within 30 s"));
+  diag(`after admission wait, admitted=${String(admitted)}`);
   diag("agent connecting");
   const agent = await cdpClient(port, secret);
   const targets = result(await agent.send("Target.getTargets"))["targetInfos"];
