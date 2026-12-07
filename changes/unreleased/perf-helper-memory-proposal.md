@@ -5,3 +5,8 @@
   atlas grows with the glyphs drawn and is freed once no terminal uses that font; a terminal in a hidden tab or a pane
   hidden by a zoom frees its canvas until it is shown again; and a terminal drawn with WebGL keeps no second canvas of
   its cell colors.
+
+### Workspace
+
+- A scroll area's hidden scrollbar, as in the sidebar's lists, no longer makes the window hold an extra layer as large
+  as the window in GPU memory.
