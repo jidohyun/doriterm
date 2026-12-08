@@ -2,9 +2,9 @@
 
 - The desktop app's helper processes use less memory with several terminals open. Terminals drawn with WebGL share a
   drawing surface only as large as the terminals on screen need, which shrinks when nothing draws; each font's glyph
-  atlas grows with the glyphs drawn and is freed once no terminal uses that font; a terminal in a hidden tab or a pane
-  hidden by a zoom frees its canvas until it is shown again; and a terminal drawn with WebGL keeps no second canvas of
-  its cell colors.
+  atlas grows with the glyphs drawn and is freed once no terminal uses that font while another terminal is open; a
+  terminal in a hidden tab or a pane hidden by a zoom frees its canvas until it is shown again; and a terminal drawn
+  with WebGL keeps no second canvas of its cell colors.
 
 ### Workspace
 

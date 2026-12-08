@@ -69,7 +69,7 @@ index 67c54bf..bc52285 100644
  //# sourceMappingURL=gpu-renderer.d.ts.map
 \ No newline at end of file
 diff --git a/dist/gpu-renderer.js b/dist/gpu-renderer.js
-index b754b37..4b9089f 100644
+index b754b37..e4f538d 100644
 --- a/dist/gpu-renderer.js
 +++ b/dist/gpu-renderer.js
 @@ -17,8 +17,17 @@ const DECO_CURSOR_HOLLOW = 32;
@@ -452,7 +452,7 @@ index b754b37..4b9089f 100644
              "atlas",
              "cursorColor",
          ])
-@@ -304,65 +455,147 @@ class GpuContext {
+@@ -304,65 +455,153 @@ class GpuContext {
      tile(w, h) {
          if (w > TILE_SIZE || h > TILE_SIZE)
              return null;
@@ -605,16 +605,22 @@ index b754b37..4b9089f 100644
      }
 +    /**
 +     * A grid stops drawing with `atlas` (it was destroyed, or its font, size or pixel ratio changed). Once the last one
-+     * has, the atlas is freed after the next flush or at the idle trim (freeAtlases); a grid that takes it up again
-+     * before then draws with it as it is.
++     * has, the atlas is freed after the next flush or at the idle trim (freeAtlases), while any grid is left on this
++     * context; a grid that takes it up again before then draws with it as it is.
 +     */
 +    releaseAtlas(atlas) {
 +        if (--atlas.users > 0)
 +            return;
 +        this.trimTimer ?? (this.trimTimer = setTimeout(() => this.trim(), TILE_TRIM_MS));
 +    }
-+    /** Frees the texture and canvas of every atlas no grid draws with; a grid that needs that font again makes it anew. */
++    /**
++     * Frees the texture and canvas of every atlas no grid draws with; a grid that needs that font again makes it anew.
++     * With no grid left on this context nothing is freed, and no GL call is made from the idle trim: the next grid of
++     * that font starts with its glyphs, and the first flush after it frees the rest.
++     */
 +    freeAtlases() {
++        if (this.grids.size === 0)
++            return;
 +        for (const [key, atlas] of this.atlases) {
 +            if (atlas.users > 0)
 +                continue;
@@ -625,7 +631,7 @@ index b754b37..4b9089f 100644
  }
  function link(gl, vs, fs) {
      const compile = (type, src) => {
-@@ -386,6 +619,10 @@ function link(gl, vs, fs) {
+@@ -386,6 +625,10 @@ function link(gl, vs, fs) {
   * draw, handed to this terminal's canvas as an ImageBitmap without a copy.
   */
  export class GpuGrid {
@@ -636,7 +642,7 @@ index b754b37..4b9089f 100644
      static create() {
          const ctx = GpuContext.get();
          if (!ctx)
-@@ -411,11 +648,31 @@ export class GpuGrid {
+@@ -411,11 +654,31 @@ export class GpuGrid {
          this.metrics = null;
          this.palette = null;
          this.cursor = null;
@@ -668,7 +674,7 @@ index b754b37..4b9089f 100644
          const gl = ctx.gl;
          this.vao = gl.createVertexArray();
          gl.bindVertexArray(this.vao);
-@@ -442,6 +699,8 @@ export class GpuGrid {
+@@ -442,6 +705,8 @@ export class GpuGrid {
              this.palette.fg !== palette.fg ||
              this.palette.bg !== palette.bg ||
              this.palette.cursor !== palette.cursor ||
@@ -677,7 +683,7 @@ index b754b37..4b9089f 100644
              this.palette.ansi.some((c, i) => c !== palette.ansi[i]);
          const atlasChanged = atlas !== this.atlas || atlas.generation !== this.atlasGeneration;
          const sizeChanged = cols !== this.cols ||
-@@ -452,6 +711,11 @@ export class GpuGrid {
+@@ -452,6 +717,11 @@ export class GpuGrid {
                      metrics.rowHeight !== this.metrics?.rowHeight));
          this.palette = palette;
          this.metrics = metrics;
@@ -689,7 +695,7 @@ index b754b37..4b9089f 100644
          this.atlas = atlas;
          this.atlasGeneration = atlas.generation;
          if (sizeChanged) {
-@@ -461,13 +725,18 @@ export class GpuGrid {
+@@ -461,13 +731,18 @@ export class GpuGrid {
              this.data = new Uint32Array(cols * rows * STRIDE);
              const w = cols * metrics.charWidth;
              const h = rows * metrics.rowHeight;
@@ -711,7 +717,7 @@ index b754b37..4b9089f 100644
      }
      rgb(index, rgb, fallback) {
          if (rgb !== undefined)
-@@ -480,6 +749,7 @@ export class GpuGrid {
+@@ -480,6 +755,7 @@ export class GpuGrid {
      }
      /** Rewrites one row's instances from the core. */
      updateRow(core, row) {
@@ -719,7 +725,7 @@ index b754b37..4b9089f 100644
          const p = this.palette;
          const atlas = this.atlas;
          const data = this.data;
-@@ -488,6 +758,11 @@ export class GpuGrid {
+@@ -488,6 +764,11 @@ export class GpuGrid {
              const cell = core.getCell(row, col);
              data[o] = col | (row << 16);
              if (cell.width === 0) {
@@ -731,7 +737,7 @@ index b754b37..4b9089f 100644
                  data[o + 5] = 0;
                  continue;
              }
-@@ -515,7 +790,8 @@ export class GpuGrid {
+@@ -515,7 +796,8 @@ export class GpuGrid {
                  deco |= DECO_STRIKE;
              let slot = 0;
              if (!mask && text) {
@@ -741,7 +747,7 @@ index b754b37..4b9089f 100644
                  slot = packed & 0x7fffffff;
                  if (packed & 0x80000000)
                      deco |= DECO_COLOR_GLYPH;
-@@ -543,11 +819,35 @@ export class GpuGrid {
+@@ -543,11 +825,35 @@ export class GpuGrid {
              Math.round(rows * rowHeight * dpr) <= TILE_SIZE);
      }
      setCursor(cursor) {
@@ -778,7 +784,7 @@ index b754b37..4b9089f 100644
              return;
          const gl = ctx.gl;
          const m = this.metrics;
-@@ -557,14 +857,15 @@ export class GpuGrid {
+@@ -557,14 +863,15 @@ export class GpuGrid {
          if (!tile)
              return;
          // GL's origin is bottom-left; tiles are addressed from the top for drawImage.
@@ -797,7 +803,7 @@ index b754b37..4b9089f 100644
          const cur = this.palette.cursor;
          gl.uniform4f(ctx.uniforms.cursorColor, ((cur >> 16) & 255) / 255, ((cur >> 8) & 255) / 255, (cur & 255) / 255, 1);
          gl.bindVertexArray(this.vao);
-@@ -573,39 +874,88 @@ export class GpuGrid {
+@@ -573,39 +880,88 @@ export class GpuGrid {
          const o = c?.visible && c.row < this.rows && c.col < this.cols
              ? (c.row * this.cols + c.col) * STRIDE
              : -1;
