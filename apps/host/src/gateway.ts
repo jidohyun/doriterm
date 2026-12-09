@@ -1,4 +1,11 @@
-import { base64urlEncode, CloseCode, isResumeRequest, type SecureLink, SessionKind } from "@doriface/crypto";
+import {
+  base64urlEncode,
+  CloseCode,
+  isResumeRequest,
+  MAX_BATCH_PLAINTEXT,
+  type SecureLink,
+  SessionKind,
+} from "@doriface/crypto";
 import { requireWithin } from "@doriface/policy";
 import type { WebSocketHandler } from "bun";
 import { type Context, Hono, type Next } from "hono";
@@ -14,6 +21,7 @@ import { type E2eeWire, plaintextLink, WsByteLink } from "./e2ee/links.ts";
 import { helloOnly } from "./e2ee/pairing-session.ts";
 import { PeekedWire } from "./e2ee/peeked-wire.ts";
 import { ResumableSessions } from "./e2ee/resumes.ts";
+import { classOfSession } from "./e2ee/session-class.ts";
 import { withoutFirstLine } from "./e2ee/speculative-hello.ts";
 import type { Link } from "./link.ts";
 import type { AuthorizeIndex } from "./mesh/authorize-index.ts";
@@ -77,10 +85,10 @@ export function createGateway(options: GatewayOptions): Gateway {
   );
   mountOwnerRoutes(app, options);
 
-  const pipeTo = (link: Link, closeClient: (code: number, reason: string) => void): void => {
+  const pipeTo = (link: Link, closeClient: (code: number, reason: string) => void, maxOutputBytes?: number): void => {
     let pipe: ChildLink;
     try {
-      pipe = options.openPipe();
+      pipe = options.openPipe(maxOutputBytes === undefined ? undefined : { maxOutputBytes });
     } catch (error) {
       log(`cannot start hc connect: ${String(error)}`);
       closeClient(1011, "hc connect failed to start");
@@ -105,13 +113,22 @@ export function createGateway(options: GatewayOptions): Gateway {
       return;
     }
     if (isResumeRequest(first)) {
-      const allows = (session: SecureLink): boolean => e2ee.sessions.allows(session);
+      let resumed: SecureLink | undefined;
+      // A resume answers before any handshake, so its relay session is admitted as the session it names was (#3488).
+      const allows = (session: SecureLink): boolean => {
+        resumed = session;
+        const sessionClass = classOfSession(session);
+        if (transport.kind === "relay" && sessionClass !== undefined) transport.classify?.(sessionClass);
+        return e2ee.sessions.allows(session);
+      };
       if (!resumes.accept(wire, first, wire.drain(), allows))
         wire.close(CloseCode.ResumeRefused, "cannot resume this session");
+      else if (resumed !== undefined) raw.peerKnown?.(resumed);
       return;
     }
     const secure = await acceptE2ee(wire, { ...e2ee, speculative: options.speculative }, transport);
     if (secure === undefined) return;
+    raw.peerKnown?.(secure);
     e2ee.restoreTouch?.(secure);
     e2ee.meshPresence?.(secure);
     if (secure.stream === "mesh") return serveMesh(secure);
@@ -143,11 +160,13 @@ export function createGateway(options: GatewayOptions): Gateway {
     const answered = options.speculative?.settle(secure) === "answered";
     const hc = e2ee.sessions.guardHc(secure, answered ? withoutFirstLine(link) : link);
     const close = (code: number, reason: string): void => secure.close(code, reason);
-    if (room === undefined || room.allowed) return pipeTo(hc, close);
+    const maxOutputBytes = secure.recordBatching ? MAX_BATCH_PLAINTEXT : undefined;
+    if (room === undefined || room.allowed) return pipeTo(hc, close, maxOutputBytes);
     log(`plan: a pairing session ends after its hello: ${room.message}`);
     pipeTo(
       helloOnly(hc, () => close(CloseCode.RateLimited, room.message)),
       close,
+      maxOutputBytes,
     );
   };
 

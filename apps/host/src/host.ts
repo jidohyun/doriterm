@@ -20,9 +20,12 @@ import { assertListenAllowed, formatHost } from "./listen.ts";
 import { HostUplink } from "./relay/host-uplink.ts";
 import { openRelayPasses } from "./relay/relay-passes.ts";
 import { RelaySessionWire } from "./relay/session-wire.ts";
+import { openHostRelayUsage } from "./relay/relay-usage.ts";
 import { loadHostIdentity } from "./state/host-keys.ts";
 import { hostPushOf } from "./push/host-push.ts";
 import { ownerSurfaces } from "./host-surfaces.ts";
+import { startHostCrashReporting } from "./telemetry/crash-reporting.ts";
+import { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 
 export { HOST_VERSION, type E2eeEndpoint, type Host, type HostOptions } from "./host-types.ts";
 
@@ -76,13 +79,15 @@ async function serve(
           relayUrl: options.relay.url,
           createSocket: options.relay.createSocket,
           proofs,
+          traffic: options.relay.traffic,
           identity,
           log: options.log,
         });
+  const usage = openHostRelayUsage(stateDir, options.relay, options.log, started);
   const e2ee =
     stateDir === undefined || identity === undefined
       ? undefined
-      : e2eeDeps(stateDir, identity, options.pairingSlots ?? uplink, options, proofs);
+      : e2eeDeps(stateDir, identity, options.pairingSlots ?? uplink, options, proofs, usage);
   if (e2ee !== undefined) started("mesh sync", () => e2ee.sync.stop());
   if (e2ee !== undefined && stateDir !== undefined)
     started(
@@ -125,11 +130,11 @@ async function serve(
       ? meshOnly
       : () => {
           const status = meshOnly();
-          return status === undefined ? undefined : { ...status, uplink: uplink.status };
+          return status === undefined ? undefined : { ...status, uplink: uplink.status, sessions: uplink.sessions };
         };
   // Both read herdr's machine list again first, bounded, so a line herdr connected since the last reconcile reads so (#754).
   const refreshMeshLines = (): Promise<void> => e2ee?.refreshMeshLines() ?? Promise.resolve();
-  const writers = coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines, started });
+  const writers = coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines, usage, started });
   // An early hello is answered only once a client has been admitted and the host's own services run (#1271): before
   // that, an `hc connect` could start the session's core, and nothing a replayed message 1 reaches may start anything.
   const speculative = new SpeculativeHello({
@@ -142,7 +147,13 @@ async function serve(
   // The skill reaches MCP sessions as their manual; it is loaded here, as the skill command loads it, not at import.
   const skill = (await import("./commands/skill.ts")).BUNDLED_SKILL.files;
   const meshJoined = writers.startIfInMesh;
-  const surfaces = ownerSurfaces({ options, e2ee, push, meshStatus, refreshMeshLines, skill, meshJoined });
+  const telemetry =
+    stateDir === undefined ? undefined : new HostTelemetrySurface({ stateDir, env: options.env ?? process.env });
+  if (telemetry !== undefined) {
+    const crashes = startHostCrashReporting({ telemetry, env: options.env ?? process.env });
+    started("crash reports", () => crashes.stop());
+  }
+  const surfaces = ownerSurfaces({ options, e2ee, push, meshStatus, refreshMeshLines, skill, meshJoined, telemetry });
   const gateway = createGateway({
     e2ee,
     speculative,
@@ -156,25 +167,36 @@ async function serve(
     resumeGraceMs: options.resumeGraceMs,
     runTokens: watches.runTokens,
     home: options.env?.["HOME"] ?? homedir(),
-    openPipe: () => {
+    openPipe: (pipeOptions) => {
       watches.ensure();
       writers.start();
-      return new HcPipe({ hc: options.hc, session: options.session, env: options.env, log: options.log });
+      return new HcPipe({
+        hc: options.hc,
+        session: options.session,
+        env: options.env,
+        log: options.log,
+        maxOutputBytes: pipeOptions?.maxOutputBytes,
+      });
     },
   });
   started("gateway", () => gateway.closeAll());
   if (uplink !== undefined) started("relay uplink", () => uplink.stop());
   await uplink?.start({
     onSession: (session) => {
+      const link = usage?.counted(session) ?? session;
       if (session.restore) {
         if (e2ee === undefined) session.close();
         else
           // anonymous() prunes before it serves, which can throw before its promise exists.
-          void Promise.try(() => e2ee.restore.anonymous(session)).catch(() => session.close());
+          void Promise.try(() => e2ee.restore.anonymous(link)).catch(() => session.close());
         return;
       }
       gateway
-        .serveE2ee(new RelaySessionWire(session), { kind: "relay", openSlot: session.pairSlot })
+        .serveE2ee(new RelaySessionWire(link), {
+          kind: "relay",
+          openSlot: session.pairSlot,
+          classify: (sessionClass) => session.classify(sessionClass),
+        })
         .catch((error: unknown) => {
           options.log(`relay session ${session.sessionId} failed: ${String(error)}`);
           session.close(1011, "internal error");
@@ -214,7 +236,16 @@ async function serve(
   if (lan !== undefined && lanServer !== undefined) {
     e2ee?.lanUrls.push(...lanUrlsFor(lan.hostname, lanServer.port ?? lan.port));
   }
-  const control = openHostControl(options.stateDir, e2ee, meshStatus, refreshMeshLines, push, writers);
+  const control = openHostControl(
+    options.stateDir,
+    e2ee,
+    meshStatus,
+    refreshMeshLines,
+    push,
+    writers,
+    telemetry,
+    usage,
+  );
   e2ee?.slots.start();
   writers.startIfInMesh();
   const stopWatch = stateDir === undefined ? undefined : watchRevocations(stateDir, writers.stateChanged, options.log);

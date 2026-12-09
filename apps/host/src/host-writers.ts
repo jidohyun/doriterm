@@ -9,7 +9,9 @@ import { HC_STOP_GRACE_MS, type HcTarget } from "./mesh/hc-machines.ts";
 import { type MeshOfferService, serveMeshOffers } from "./mesh/offer-doc.ts";
 import { publishMeshStatusOnCore, type MeshStatusPublisher } from "./mesh/status-publisher.ts";
 import { pairingArtifact } from "./pair-link.ts";
+import { type RelayUsage, relayUsageDoc } from "./relay/relay-usage.ts";
 import { skillHooks } from "./skill/skill-host.ts";
+import type { PendingPairing } from "./state/pairing.ts";
 
 type E2ee = ReturnType<typeof e2eeDeps>;
 
@@ -19,6 +21,8 @@ export interface WriterParts {
   readonly e2ee: E2ee | undefined;
   readonly meshStatus: (() => MeshStatus | undefined) | undefined;
   readonly refreshMeshLines: () => Promise<void>;
+  /** What this host passed through its relay, written beside its mesh status, in a mesh or not; none without an uplink. */
+  readonly usage?: RelayUsage | undefined;
   readonly started: (name: string, stop: () => unknown, kill?: () => readonly string[]) => void;
 }
 
@@ -44,6 +48,14 @@ export async function stopWriter(
   }
 }
 
+/** Why the desktop app's own invite request is refused while an owner's device offer is open (#3520). */
+export const DEVICE_OFFER_OPEN =
+  "A device is being paired with this computer: this device is added once that offer is used or expires.";
+
+/** Whether a live device offer (not a mesh one) is pending, which the app's own invite request must not replace. */
+export const deviceOfferOpen = (pending: PendingPairing | undefined, now: number): boolean =>
+  pending !== undefined && !pending.mesh && now < pending.expiresAt;
+
 const pids = (killed: readonly number[] | undefined): string[] => (killed ?? []).map((pid) => `hc connect pid ${pid}`);
 
 /**
@@ -52,7 +64,7 @@ const pids = (killed: readonly number[] | undefined): string[] => (killed ?? [])
  * core when none runs and a host that no one uses must not start one (#306), so they start only once the core is up:
  * with the first pipe a client opens, or with the mesh, whose reconciler keeps this core's machine list.
  */
-export function coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines, started }: WriterParts) {
+export function coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines, usage, started }: WriterParts) {
   let info: HostInfoPublisher | undefined;
   let git: GitFactsPublisher | undefined;
   let meshDoc: MeshStatusPublisher | undefined;
@@ -60,8 +72,11 @@ export function coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines,
   const skill = options.skill === undefined ? undefined : skillHooks(options.skill, () => info?.refresh(), options.log);
   void skill?.refreshOutdated();
   // A one-line join command (Connect a device > Computer, #668, #2949): a client asks for a mesh offer through a core document, and the host answers it.
-  const meshOffer = async (client: boolean) => {
+  const meshOffer = async ({ client, own }: { readonly client: boolean; readonly own: boolean }) => {
     if (e2ee === undefined) throw new Error("this host keeps no state, so it cannot open a mesh offer");
+    // The desktop app's own request to join this mesh (#3260) asks again on its own; the device offer an owner opened in
+    // Pair a device is the one a person is reading, so that request never replaces it (#3520).
+    if (own && deviceOfferOpen(e2ee.pairing.read(), Date.now())) throw new Error(DEVICE_OFFER_OPEN);
     const offer = await e2ee.hostMesh.pair(!client);
     const keys = e2ee.identity;
     const link = pairingArtifact(
@@ -113,6 +128,7 @@ export function coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines,
             undefined,
             refreshMeshLines,
             e2ee.soloJoins,
+            () => relayUsageDoc(e2ee.identity.hostId, usage, e2ee),
           );
     if (e2ee === undefined) return;
     const pending = e2ee.hostMesh.pending;

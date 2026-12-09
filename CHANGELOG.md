@@ -2,6 +2,260 @@
 
 ## Unreleased
 
+## v0.1.45 - 2026-12-08
+
+### Terminal
+
+- A terminal drawn with WebGL now shows its text through the page while the graphics context is lost (display sleep, a GPU switch), and draws with WebGL again once the browser restores it, instead of staying on the slower path until a reload. (#3619)
+
+### Workspace
+
+- A tab renamed from another device while this one is opening for the first time keeps that new name, instead of
+  going back to the name it had saved here. (#3208)
+
+## v0.1.44 - 2026-12-08
+
+### Terminal
+
+- Idle WebGL terminals now rebuild their glyph slots before focus, blink, or selection redraws after another tab clears the shared glyph atlas. (#3600)
+- Coalesce manual `consumed()` terminal flow-control credits in the web/desktop renderer into 64 KiB steps (or a 100 ms quiet flush) to match `autoCredit` streams and cut per-frame `CREDIT` relay traffic. (#2398)
+- Direct WebGL redraws that overflow the shared glyph atlas now render live DOM rows immediately, and shared WebGL tiles flush via microtask so tab-switch ResizeObserver draws never defer past the drawing buffer. (#3600)
+- Gate manual terminal credit quiet flushes on `requestAnimationFrame` while the page is visible so no delayed `CREDIT` frame leaves after drawing pauses (#560, #3605).
+- Flush coalesced manual terminal credits synchronously when `OutputPacer` drains its queue instead of polling `requestAnimationFrame` or `setTimeout`, keeping idle terminals at zero frame callbacks while preserving 64 KiB burst coalescing and `#560` backpressure.
+- Eliminate scroll-time main-thread CPU spikes under active multi-pane agent output by removing React state re-renders on synchronized output toggles, caching terminal scroll and wheel row geometry across resizes, skipping unchanged scroll-overlay notifications, and removing unnecessary pointer/scroll DOM work and listener churn (#3611).
+
+### Workspace
+
+- In the sidebar a sub-agent's tree line hangs from its parent's state glyph and turns into its own, and an agent's
+  name stays whole while what it said can still give way to its five characters. (#3374)
+
+### Machine mesh
+
+- Your phone or browser can always reach a computer in a large mesh: when 32 sessions are already open on it, the
+  newest connection from another machine makes room and reconnects on its own once there is space again. `mesh status`
+  shows how many open sessions are your devices and how many are other machines. (#3509)
+
+### Settings
+
+- See how much your computer sends and receives through the relay: Settings > Machines > Relay usage shows the last
+  24 hours by device and purpose (terminal, mesh sync, notifications, ...) and a daily total for up to 35 days, and
+  `doriface-host relay usage` prints the same. Your computer counts only the size of the encrypted traffic, never what
+  it says, and keeps the numbers to itself. This works on a single computer as well as in a mesh, and a computer that
+  keeps no relay connection says so. (#3496)
+
+### Host
+
+- Raise the mesh offline-member probe backoff ceiling (`DIAL_LIMITS.probeMaxMs`) from 5 minutes to 15 minutes while keeping instant presence wakeup, cutting 24/7 `PROVEN_HOST` offline-probe relay wakes by 3x (`doriface-relay#85`).
+
+## v0.1.43 - 2026-12-07
+
+### Terminal
+
+- Mobile and foldable PWA views watching a terminal led by a wider PC viewer now scale the rendered `.term-grid`
+  (DOM rows and WebGL canvas together) to fit inside the terminal's content box across folded cover screens, unfolded
+  inner screens, fold/unfold transitions, and PC resizes without clipping right-edge glyphs, restoring native 1:1 scale
+  before re-measuring when input starts or the PC leaves; watching touch views also keep following the PC's PTY on bare
+  focus without stealing or desyncing the PTY, unfolded touch devices reclaim on visibility return after starting input,
+  and wterm measures font probes directly on `.wterm` so fit scaling never distorts cell metrics. (#3406)
+
+### Workspace
+
+- Terminal output and machine events still arrive immediately. The client now batches automatic acknowledgments to reduce relay traffic. Terminals that acknowledge output after drawing still do so on the draw schedule. (#2729)
+- On desktop, splitting, closing and zooming a pane now moves the panes over 200 ms instead of snapping; each terminal keeps its grid while the panes move and resizes once when they land, a second click mid-move turns the pane around where it is, and nothing moves with Reduce Motion on (#3514)
+
+## v0.1.42 - 2026-12-07
+
+### Terminal
+
+- Desktop split panes that sit unfocused or reattach in the background while another viewer leads the PTY now draw at
+  the PTY's grid instead of wrapping full-width TUI footers into ghosted rows, restore and reclaim their own box on
+  focus or once the other viewer leaves, and keep hold-release resizes synced after reattaches; narrow split panes also
+  reserve right-edge clearance past the scrollbar and card border, drop the redundant inner radius on `.wterm`,
+  invalidate cached cell metrics on explicit `fit()` / `adjust-cell-width` changes, and guard column counts against
+  device-pixel rounding overflow. (#3594)
+
+### Phone
+
+- Swiping back from the left edge of a phone terminal on iOS (Safari, Home Screen app, and iOS app) now steps back one screen to its space instead of popping twice to the list. (#3593)
+
+## v0.1.41 - 2026-12-07
+
+### Terminal
+
+- Scrolling inside a program no longer switches the terminal away from its GPU-rendered frame. (#3415)
+- Opening the pane of an agent that is waiting on a permission prompt shows its card at once, instead of a short flash
+  of the Enter/Esc keys strip, and its announcement, while the pane is still loading the screen. (#3583)
+
+### Workspace
+
+- Retry on "The machine order was not saved" now moves the machine once another device has fixed the order, even if
+  this page has not yet heard about the fix. (#3583)
+- Toggling, collapsing to the icon rail, or resizing the sidebar now holds the terminal grid until the motion settles,
+  eliminating mid-slide vertical row and scrollback jumps, aligns the tab strip to the 44 px macOS titlebar, and keeps
+  the Doriterm wordmark, sidebar toggle, and traffic-lights safe zone cleanly separated without clipping or overlap.
+  (#3586)
+
+### Reliability
+
+- While a machine's host stays offline, its devices wait longer between tries, up to a minute, instead of trying again
+  every few seconds; coming back to the window, the network returning, or selecting the machine still tries at once.
+  (#3585)
+
+## v0.1.40 - 2026-12-06
+
+### Terminal
+
+- Jump to bottom pressed just as new output arrives now lands on the true bottom and follows output again, instead of
+  stopping a couple of rows short of it until more output came. (#3580)
+
+### Workspace
+
+- On an iPad in Split View, Slide Over or Stage Manager, and in a desktop window dragged by its edge, a live resize keeps the layout and the terminal's grid until it stops, then settles once: the program gets one resize instead of one per step, and the sidebar no longer animates its width on the way. (#3498)
+- Hover follows the pointer in use, not the device: an iPad with a trackpad now shows hover, and a finger on a touchscreen laptop leaves none behind; splits and pane moves animate for a finger and snap for a trackpad or mouse. (#3498)
+
+### Joining a mesh
+
+- Safari and every iPhone browser on WebKit 27 join again: Join and They match no longer stay greyed out forever,
+  because a device key WebKit stores but will not read back is now kept as bytes. (#3574)
+
+### Connection and offline wording
+
+- A host with several terminals open sends their output to the relay in fewer messages: what they write within the same
+  8 ms leaves together, and a single keystroke's echo still arrives within one screen refresh. (#3576)
+
+### Reliability
+
+- Terminal output nobody is typing into, such as an agent streaming or a TUI repainting at 20-50 Hz, now leaves the
+  host as one encrypted record per 75 ms instead of one per read, so unattended sessions send far fewer relay
+  messages; output within half a second of a keystroke still goes out at once. (#3572)
+
+### Pairing
+
+- Pair a device in the desktop app keeps the offer it shows: the app's own request to join this computer's mesh no longer replaces it seconds after it opens, so a phone that scans the QR code pairs instead of being told the link was used already or replaced. (#3520)
+
+## v0.1.39 - 2026-12-06
+
+### Terminal
+
+- An idle terminal no longer wakes the page: the cursor blinks on the compositor instead of a timer that restyled,
+  repainted and, with WebGL, redrew the whole terminal twice a second (also while the window was hidden), and a hidden
+  window stops asking its machines for git facts, pane previews and the round-trip time. (#3508)
+- Replace the terminal `Opening…` center pill and spinner with a pill-free, theme-native inward-converging cipher field that pulls into the center focal core and dissolves smoothly into the live terminal on attach, adapting live across Nord, Light, Dark, and all themes while rendering a clean static single-frame fallback (zero rAF) under `prefers-reduced-motion` and `Animation: Off`. (#3557)
+- Programs that ask whether the terminal theme is dark or light (`CSI ? 996 n`, mode 2031), such as editors that pick
+  their colors from it, now get an answer, and hear about it when the theme switches.
+- Box-drawing corners and T-junctions meet the line they join instead of overshooting it by half a stroke.
+
+### Workspace
+
+- Avoid layout thrash, subtree animation scans, and idle 3-second polling across navigation, roving focus, overlay focus restoration, scroll restoration, and interaction timing. (#3472)
+- Answer cards, join requests and other entering cards now ease in from their first frame instead of jumping
+  most of the way at once. (#3490)
+- A pane dragged onto the tab strip now glides into its new tab. In production builds that arrival played
+  instantly: it read its duration from the stylesheet, which the build minifies from 240ms to .24s, and took that
+  for 0.24 ms. (#3490)
+- Dragging the line between panes no longer reflows the terminals at every step: each keeps its grid while the line
+  moves and redraws once at its new size when you let go, and Escape puts the line back without resizing anything.
+  (#3493)
+- Rows in the sidebar, tabs, menus, file lists and Settings light the moment the pointer arrives and fade out over 120 ms instead of snapping off; a selected row keeps its look under the pointer, and small icon buttons answer only where they are drawn and no longer shrink when pressed. (#3536)
+- Give the phone bottom tab bar's active pill breathing room below the top hairline border and center it on the icon across both the 3-tab Home bar and 4-tab Space bar. (#3551)
+- Style the terminal `Opening…` loading overlay with terminal-paired foreground and background tokens inside a high-contrast pill so it stays legible on dark terminals in light mode. (#3551)
+- Rename user-facing `sub-agent` / `sub-agents` disclosure labels and screen-reader annotations to `child session` / `child sessions`. (#3551)
+- Unify bottom tab bar transitions across the Home 3-tab and Space 4-tab bars with persistent bars, `MOTION.layout` pill travel, synchronized icon/label color transitions, and a lightweight opacity-only panel settle that respects `prefers-reduced-motion` and Animation style (`Natural`, `Snappy`, `Off`). (#3551)
+- Fix the browser pane toolbar overflowing vertically on mobile and tablet touch viewports so the URL address field and Back/Forward/Reload controls sit cleanly inside the toolbar row. (#3553)
+- Keep PC-parity Spaces above Agents/Needs you on iPad (dockable rail in landscape, crisp slide-over sidebar in portrait), auto-hide the touch keybar when an external keyboard is active with a status-bar toggle fallback, and make the portrait/Split View workspace and inspector drawers mutually exclusive with zero overlap.
+
+### Machine mesh
+
+- Reduce cold mesh view allocations and cache lookups across DAG evaluation, cutting 512–4096 record evaluation time by 38–47% and peak test RSS by 44%. (#3460)
+- Fix a mesh view ancestry check that could reuse a stale answer after new records arrived. (#3461)
+- Removing a machine from a mesh always works, even when the mesh log is nearly full: its last 256 places are kept for
+  removals. A removal applies on the machine that made it at once, and mesh status warns once the log is past half
+  full. (#3502)
+- A computer that wakes from sleep shows as connected again within seconds, instead of up to about a minute later. A phone or browser that was open on it carries on where it was, without redrawing the screen. (#3503)
+- A phone or browser paired with a machine stays connected while that machine joins a mesh: it no longer drops and redials
+  its session each time the mesh's member list is refreshed, and a machine it reaches through the mesh is no longer
+  redialled because its own name differs from its mesh name. (#3524)
+
+### Phone
+
+- A terminal opened again on a phone whose web app was closed or reloaded fills its pane at once. It no longer keeps
+  the shorter size of the phone's earlier visit, with blank rows below, until the first key. (#3491)
+- The bottom tab bars (Agents, Spaces, Devices, and a space's Terminals, Files, Changes, Devices) now feel like a
+  native tab bar: a tap shows on the tab in the very next frame (a Material press layer on Android, a dim and shrink
+  elsewhere), a pill behind the current tab's icon glides to the tab you tap, and tapping again mid-glide turns it
+  round from where it is instead of jumping. With Reduce Motion on, the
+  pill moves without travel. Long-press no longer selects a tab's label or opens a callout.
+- A swipe that grabs a screen while it still springs back from the last swipe now follows the finger from where the screen is drawn, and the screen under it stays; a running move that a new command interrupts turns around where it is instead of jumping (#3512)
+- Calibrate the phone tab bar retargeting e2e step check against each animation frame's elapsed delta on the 200 ms `MOTION.layout` curve so a single dropped frame no longer causes false positives while still catching snaps and jumps.
+
+### Web app
+
+- Lazy-load the first-run pairing screen and dictation runtime so the initial page preload drops 71 KB raw (19 KB gzip) and terminal loads transfer 152 KB less JavaScript. (#3465)
+- Replace Base UI's ScrollArea viewport with a native-scroll overlay thumb so scrolling does not mutate viewport CSS variables or restyle scrolled lists across Chromium and WebKit. (#3478)
+
+### Desktop window
+
+- A returning launch draws the workspace as soon as it can, instead of holding a blank window for about a third of a
+  second first: on Linux the first prompt now shows about 0.5 s after the app starts, also on the first launch after an
+  update, where it took about 0.75 s. (#3505)
+
+### Settings
+
+- Settings navigation rows no longer flicker, jolt, or drop clicks near edges when hovering and clicking between sections. (#3476)
+- Add Settings > Privacy with independent toggles for usage analytics and crash
+  reports, a one-click Turn off all switch, immediate local queue deletion on
+  opt-out, a Delete my telemetry data action, and automatic sync to this
+  computer's bundled host daemon. (#3477)
+- Add the one-time first-run diagnostics consent modal (gated off by default
+  until rollout) with zero network sends before a choice and closed-schema
+  client event instrumentation. (#3477)
+- Closing Settings no longer keeps the closed Settings in memory: about 600 page nodes and over 1 MB stayed alive until it opened again. (#3516)
+- Settings › Appearance has an Animation choice: Snappy plays every motion in three quarters of the time, Natural
+  keeps today's motion, and Off cross-fades instead of moving screens and panels. When the device's Reduce Motion is
+  on, Animation stays at Off. (#3518)
+
+### Host install
+
+- Host setup now asks for Bun 1.4.5 or newer, the release with Bun's November security fixes for TLS, HTTP and DNS;
+  an older Bun is refused with `bun upgrade` as the fix. (#3500)
+
+### Website
+
+- The nav shows the GitHub mark beside Open the app, on phones too, and that button now sits as a pill clear of the
+  nav's rounded end. (#3479)
+- The unlabelled pause button left the top bar; a Pause animations line under the live app does the same job. (#3480)
+- The Dori links on the makers section and in the opening line go to dori.bot instead of sisyphuslabs.ai. (#3513)
+- Publish the Privacy Policy (`/privacy/`) and the Telemetry & Diagnostics Notice (`/telemetry/`), linked from every
+  footer, and document every field Doriterm can send in `docs/telemetry-and-privacy.md`, checked against the code in
+  CI. (#3526)
+
+### Reliability
+
+- Crash reports: an error-only reporter that sends nothing until you turn crash reports on, scrubs terminal output,
+  commands, tokens, ids and home paths from every report, and stops the moment you turn it off. (#3528)
+- The desktop app now keeps its loopback host session open when own-mesh admission records the host id (including when
+  the host was already published as a learned view member), preventing the workspace and browser panes from unmounting
+  and dropping an agent's browser CDP connection.
+- Browser pane agent grants now survive re-renders and remounts without leaking listeners or leaving stale dead ports,
+  and `agent-browser-pane.e2e.ts` deterministically disposes its scratch `hc` core even on timeout.
+- Hidden tabs now pause offline relay reconnect and session-resume loops instead of retrying indefinitely in the
+  background, and resume immediately (0 ms) when the tab becomes visible, regains focus, or comes back online.
+- Reconnect retries and post-`4404` offline probes now open a single relay socket (`bestOf: 1`) while keeping initial
+  connects on `bestOf: 3` for lowest latency.
+- Unselected offline mesh members now back off progressively (`30 s -> 60 s -> 120 s`) on `4404 HostOffline`, waking
+  immediately when selected or when an online peer signals their presence.
+- Added handshake-negotiated Noise-record batching (`"batch": 1`) that packs multiple 64 KiB Noise transport records
+  into single binary WebSocket messages up to 512 KiB during bulk terminal bursts and session resume replays, while
+  keeping 0 ms flush latency on keystrokes and control RPCs and 100% backward compatibility with older hosts and
+  browsers.
+- Coalesced rapid host terminal output bursts into full 64 KiB Noise frames on a leading-edge 16 ms cadence (0 ms delay
+  when idle or typing), batched concurrent same-tick client JSON-RPC requests into a single write, and raised relay flow
+  acknowledgements to 256 KiB to cut relayed WebSocket message volume without adding interactive latency.
+
+### Host
+
+- Add the shared OTLP/HTTP telemetry SDK (`@doriface/telemetry`, off by default), `doriface-host telemetry status|enable|disable|forget` CLI and loopback routes, `DORITERM_DISABLE_TELEMETRY` / `DORITERM_DISABLE_SENTRY` / `DO_NOT_TRACK` propagation from Desktop to the bundled host, immediate offline queue purge on opt-out, and `/v1/forget` deletion. (#3475)
+
 ## v0.1.38 - 2026-12-05
 
 ### Terminal
