@@ -1,4 +1,4 @@
-import { loadGhosttyCore } from "@doriface/ghostty-wasm";
+import { loadGhosttyCore, loadWorkerGhosttyCore } from "@doriface/ghostty-wasm";
 import type { GhosttyCore } from "@wterm/ghostty";
 import { useEffect, useState } from "react";
 import { terminalConfigStore } from "../ghostty/config-store.ts";
@@ -12,7 +12,11 @@ export function useTerminalCore(): { readonly core: GhosttyCore | null; readonly
     let mounted = true;
     // scrollback-limit applies to new terminals, so the core reads it once, after the stored config loads.
     terminalConfigStore.loaded
-      .then(() => loadGhosttyCore({ scrollbackLimit: rendererOptions(terminalConfigStore.config).scrollbackBytes }))
+      .then(() =>
+        (import.meta.env["VITE_TERMINAL_CORE_WORKER"] === "1" ? loadWorkerGhosttyCore : loadGhosttyCore)({
+          scrollbackLimit: rendererOptions(terminalConfigStore.config).scrollbackBytes,
+        }),
+      )
       .then(
         (loaded) => (mounted ? setCore(loaded) : loaded.dispose()),
         (cause: unknown) => setError(`The terminal renderer failed to load: ${String(cause)}`),

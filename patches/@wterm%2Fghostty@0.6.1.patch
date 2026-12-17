@@ -31,7 +31,7 @@ index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..7d27aa8f66814f6a60dedfe6f0877ae1
      getResourceState(): TerminalResourceState;
      dispose(): void;
 diff --git a/dist/ghostty-core.js b/dist/ghostty-core.js
-index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..3567b34226df48c5580f34944ce2a2535b94e746 100644
+index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..ff68c68c7389304767484982aae0b7e6475c61c8 100644
 --- a/dist/ghostty-core.js
 +++ b/dist/ghostty-core.js
 @@ -143,6 +143,14 @@ export class GhosttyCore {
@@ -49,7 +49,26 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..3567b34226df48c5580f34944ce2a253
      // -- Lifecycle --
      init(cols, rows) {
          if (this._disposed)
-@@ -398,12 +406,12 @@ export class GhosttyCore {
+@@ -292,6 +300,18 @@ export class GhosttyCore {
+             result.bgRgb = packRgb(cell.bgR, cell.bgG, cell.bgB);
+         return result;
+     }
++    /**
++     * The viewport's packed cells (`cellBytes` each, row-major over `cols`), for a renderer that decodes them in place
++     * instead of taking an object per cell from getCell. Null when there is no viewport. The view is current until the
++     * next write, resize or clearDirty, or until a read that allocates in the core (a grapheme) grows its memory.
++     */
++    viewportCells() {
++        if (this._disposed || this.termPtr === 0)
++            return null;
++        this._ensureViewport();
++        const view = this._viewportView;
++        return view ? { view, cellBytes: this._cellBytes, cols: this._cols, size: this._viewportBufSize } : null;
++    }
+     isDirtyRow(row) {
+         if (this._disposed || this.termPtr === 0)
+             return false;
+@@ -398,12 +418,12 @@ export class GhosttyCore {
              return 0;
          return this.wasm.exports.kitty_keyboard_flags?.(this.termPtr) ?? 0;
      }
@@ -64,7 +83,7 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..3567b34226df48c5580f34944ce2a253
          if (generation === undefined || !Number.isSafeInteger(generation))
              return null;
          if (!Number.isSafeInteger(imageCount) ||
-@@ -448,7 +456,7 @@ export class GhosttyCore {
+@@ -448,7 +468,7 @@ export class GhosttyCore {
              return null;
          try {
              const images = readGraphicsImages(this.wasm, this.termPtr, this._graphicsBufPtr, imageCapacity);
