@@ -1070,6 +1070,45 @@ describe("doriterm-dsp APC input framing", () => {
     expect(findNode(harness.root() as DspNode, "dock/bar/model")?.["query"]).toBe("");
   });
 
+  test("passes Alt+_ (ESC _) through immediately without holding for the next key, while reassembling splits from ESC _ d onward", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    // Alt+_ sends ESC _ (\u001b_) and must pass through untouched immediately.
+    expect(harness.rawInput("\u001b_")).toBeUndefined();
+    // A subsequent key must pass through independently, never buffered and combined into "\u001b_x".
+    expect(harness.rawInput("x")).toBeUndefined();
+
+    // Verify ESC _ followed by a frame + key leaves no buffered ESC _ attached to the key.
+    expect(harness.rawInput("\u001b_")).toBeUndefined();
+    expect(harness.rawInput(`${apcFrame("e", { ev: "change", id: "dock/bar/think", value: "low" })}x`)).toEqual({
+      data: "x",
+    });
+    expect(harness.thinkingLevels()).toEqual(["low"]);
+
+    // Trailing ESC _ after ordinary text also passes through immediately.
+    expect(harness.rawInput("hi\u001b_")).toBeUndefined();
+    expect(harness.rawInput("y")).toBeUndefined();
+
+    // Frames split from ESC _ d (3 chars) onward still reassemble cleanly.
+    const toggleFrame = apcFrame("e", { ev: "toggle", id: "dock/bar/model", open: true });
+    expect(toggleFrame.startsWith("\u001b_d")).toBe(true);
+    expect(harness.rawInput(toggleFrame.slice(0, 3))).toEqual({ consume: true });
+    expect(harness.rawInput(toggleFrame.slice(3))).toEqual({ consume: true });
+    await harness.waitFor(
+      (node) => findNode(node, "dock/bar/model")?.["open"] === true,
+      "frame split at ESC _ d reassembles and opens picker",
+    );
+
+    harness.sendKey("\u001b");
+    await harness.waitFor((node) => findNode(node, "dock/bar/model")?.["open"] === false, "Escape closes picker");
+
+    // Splits at ESC _ dsp (5 chars) with surrounding text also reassemble cleanly.
+    const thinkFrame = apcFrame("e", { ev: "change", id: "dock/bar/think", value: "high" });
+    expect(harness.rawInput(`a${thinkFrame.slice(0, 5)}`)).toEqual({ data: "a" });
+    expect(harness.rawInput(`${thinkFrame.slice(5)}b`)).toEqual({ data: "b" });
+    expect(harness.thinkingLevels()).toEqual(["low", "high"]);
+  });
+
   test("separates mixed keystrokes and DSP APC frames in arrival order", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
 

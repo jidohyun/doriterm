@@ -1147,11 +1147,11 @@ export default function (pi: ExtensionAPI) {
       }
       const start = input.indexOf(INTRODUCER, at);
       if (start < 0) {
-        // Hold a trailing partial introducer from ESC _ onward (length 2..5) so a split introducer reassembles,
-        // without delaying a lone Escape key (\u001b).
+        // Hold a trailing partial introducer only from ESC _ d onward (length 3..5) so a split introducer
+        // reassembles without delaying a lone Escape (\u001b) or Alt+_ (\u001b_).
         let heldLen = 0;
         const maxPrefix = Math.min(INTRODUCER.length - 1, input.length - at);
-        for (let len = maxPrefix; len >= 2; len -= 1) {
+        for (let len = maxPrefix; len >= 3; len -= 1) {
           if (input.endsWith(INTRODUCER.slice(0, len))) {
             heldLen = len;
             break;
