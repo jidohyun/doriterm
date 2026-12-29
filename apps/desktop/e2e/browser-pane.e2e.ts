@@ -282,3 +282,146 @@ test("a page that closes itself leaves its pane ready for the next address, and 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("OAuth popup windows keep window.opener and close cleanly while regular target=_blank links stay in the pane", async () => {
+  test.setTimeout(90_000);
+  const dir = mkdtempSync(join(tmpdir(), "dd-oauth-popup-"));
+  const parentHtml = `<!doctype html><title>App</title>
+    <a id="blank-link" href="/linked" target="_blank">open link</a>
+    <script>
+      window.__messages = [];
+      window.addEventListener("message", (event) => {
+        if (event.origin === location.origin) window.__messages.push(event.data);
+      });
+      window.openDirectPopup = () => window.open("/oauth-popup", "oauth", "width=480,height=600,popup") !== null;
+      window.openBlankPopup = () => {
+        const popup = window.open("about:blank", "oauth-blank", "width=480,height=600,popup");
+        if (popup === null) return false;
+        popup.location.href = "/oauth-popup?via=blank";
+        return true;
+      };
+    </script>`;
+  const popupHtml = `<!doctype html><title>OAuth</title><script>
+    if (window.opener) {
+      window.opener.postMessage({ ok: true, search: location.search }, location.origin);
+      window.close();
+    }
+  </script>`;
+  const server = createServer((request, response) => {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    if (request.url?.startsWith("/oauth-popup")) response.end(popupHtml);
+    else if (request.url === "/linked") response.end("<!doctype html><title>Linked</title><p>linked</p>");
+    else response.end(parentHtml);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const base = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`;
+  const hc = scratchHcSession();
+  try {
+    const doc = {
+      spaces: [
+        {
+          id: "spc-o",
+          name: "web",
+          folder: "",
+          tabs: [
+            {
+              id: "tb-o",
+              name: "page",
+              root: {
+                id: "s-o",
+                type: "row",
+                children: [
+                  { id: "p-o", type: "block", content: { mod: "doriterm.browser", props: { url: `${base}/` } } },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const env = Object.fromEntries(
+      Object.entries({ ...process.env, ...hc.env }).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined,
+      ),
+    );
+    const reply = execFileSync(hc.env["HC_BIN"] ?? "hc", ["connect", "--session", hc.env["HC_SESSION"] ?? ""], {
+      env,
+      input: `${encodeRequest(1, "doc.set", { name: "herdr-app", version: 0, value: doc })}\n`,
+      encoding: "utf8",
+    });
+    const written = reply.split("\n").find((line) => line.startsWith("{"));
+    if (written === undefined || parseJsonRpc(written).kind !== "success") throw new Error(`doc.set failed: ${reply}`);
+
+    const app = await electron.launch(await launchOptions([`--user-data-dir=${join(dir, "profile")}`], { env }));
+    try {
+      const page = await app.firstWindow();
+      await page.getByRole("button", { name: "Use this computer" }).click({ timeout: 60_000 });
+      await page.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 60_000 });
+      await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([`${base}/`]);
+
+      const openedDirect: unknown = await app.evaluate(async ({ BrowserWindow, WebContentsView }) => {
+        const view = BrowserWindow.getAllWindows()[0]?.contentView.children.find(
+          (each) => each instanceof WebContentsView,
+        );
+        if (!(view instanceof WebContentsView)) throw new Error("the pane has no view");
+        return view.webContents.executeJavaScript("window.openDirectPopup()", true);
+      });
+      expect(openedDirect).toBe(true);
+      await expect
+        .poll(async () =>
+          app.evaluate(async ({ BrowserWindow, WebContentsView }) => {
+            const win = BrowserWindow.getAllWindows().find((each) =>
+              each.contentView.children.some((child) => child instanceof WebContentsView),
+            );
+            const view = win?.contentView.children.find((each) => each instanceof WebContentsView);
+            return view instanceof WebContentsView ? view.webContents.executeJavaScript("window.__messages") : [];
+          }),
+        )
+        .toEqual([{ ok: true, search: "" }]);
+      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+      expect(await viewUrls(app)).toEqual([`${base}/`]);
+
+      const openedBlank: unknown = await app.evaluate(async ({ BrowserWindow, WebContentsView }) => {
+        const view = BrowserWindow.getAllWindows()[0]?.contentView.children.find(
+          (each) => each instanceof WebContentsView,
+        );
+        if (!(view instanceof WebContentsView)) throw new Error("the pane has no view");
+        return view.webContents.executeJavaScript("window.openBlankPopup()", true);
+      });
+      expect(openedBlank).toBe(true);
+      await expect
+        .poll(async () =>
+          app.evaluate(async ({ BrowserWindow, WebContentsView }) => {
+            const win = BrowserWindow.getAllWindows().find((each) =>
+              each.contentView.children.some((child) => child instanceof WebContentsView),
+            );
+            const view = win?.contentView.children.find((each) => each instanceof WebContentsView);
+            return view instanceof WebContentsView ? view.webContents.executeJavaScript("window.__messages") : [];
+          }),
+        )
+        .toEqual([
+          { ok: true, search: "" },
+          { ok: true, search: "?via=blank" },
+        ]);
+      await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+
+      // A regular target=_blank link still navigates inside the same pane without spawning a window.
+      await app.evaluate(async ({ BrowserWindow, WebContentsView }) => {
+        const view = BrowserWindow.getAllWindows()[0]?.contentView.children.find(
+          (each) => each instanceof WebContentsView,
+        );
+        if (!(view instanceof WebContentsView)) throw new Error("the pane has no view");
+        await view.webContents.executeJavaScript('document.getElementById("blank-link").click()', true);
+      });
+      await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([`${base}/linked`]);
+      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    server.close();
+    await hc.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
