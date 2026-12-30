@@ -1,5 +1,10 @@
 import { session, WebContentsView, type BrowserWindow, type WebContents } from "electron";
-import { browserWindowOpen } from "../config/browser-popup.ts";
+import {
+  browserWindowOpen,
+  isBlankPopupUrl,
+  MAX_POPUPS_PER_PANE,
+  popupWindowOptions,
+} from "../config/browser-popup.ts";
 import {
   browsableUrl,
   chordKey,
@@ -51,6 +56,9 @@ function hardenPopup(popup: BrowserWindow): void {
 
 interface PagePopupOptions {
   readonly driven: () => boolean;
+  readonly shown: () => boolean;
+  readonly openPopups: () => number;
+  readonly takeGesture: () => boolean;
   readonly parent: () => BrowserWindow | undefined;
   readonly onPopup: (popup: BrowserWindow) => void;
 }
@@ -64,30 +72,27 @@ function hardenPage(contents: WebContents, popups: PagePopupOptions): void {
   contents.on("will-redirect", lock);
   contents.on("will-attach-webview", (event) => event.preventDefault());
   contents.setWindowOpenHandler(({ url, disposition, features }) => {
-    const decision = browserWindowOpen({ url, disposition, features, driven: popups.driven() });
+    const driven = popups.driven();
+    const shown = popups.shown();
+    const openPopups = popups.openPopups();
+    // Consume the main-process input gesture only when every other popup gate already passes.
+    const gesture =
+      disposition === "new-window" &&
+      !driven &&
+      shown &&
+      openPopups < MAX_POPUPS_PER_PANE &&
+      (browsableUrl(url) !== null || isBlankPopupUrl(url))
+        ? popups.takeGesture()
+        : false;
+    const decision = browserWindowOpen({ url, disposition, features, driven, shown, gesture, openPopups });
     if (decision.kind === "navigate") {
       void contents.loadURL(decision.url);
       return { action: "deny" };
     }
     if (decision.kind === "deny") return { action: "deny" };
-    const parent = popups.parent();
     return {
       action: "allow",
-      overrideBrowserWindowOptions: {
-        ...(parent === undefined ? {} : { parent }),
-        width: decision.width,
-        height: decision.height,
-        show: true,
-        autoHideMenuBar: true,
-        webPreferences: {
-          partition: PARTITION,
-          sandbox: true,
-          contextIsolation: true,
-          nodeIntegration: false,
-          webviewTag: false,
-          safeDialogs: true,
-        },
-      },
+      overrideBrowserWindowOptions: popupWindowOptions(decision.width, decision.height, PARTITION, popups.parent()),
     };
   });
   contents.on("did-create-window", (popup) => {
@@ -112,6 +117,7 @@ export class BrowserViews {
   readonly #keyed: (id: string, chord: KeyChord) => void;
   readonly #driven: (id: string) => boolean;
   readonly #found: (id: string, found: BrowserFound) => void;
+  readonly #takeGesture: (contentsId: number) => boolean;
   /** A key handed back to a page whose text field holds the caret (`ask`), by pane: it passes once, untouched. */
   readonly #replay = new Map<string, string>();
   /** The keys the app binds to its own actions (`chordKey`): a page holding the keyboard hands them to the app. */
@@ -138,6 +144,7 @@ export class BrowserViews {
     keyed: (id: string, chord: KeyChord) => void = () => {},
     driven: (id: string) => boolean = () => false,
     found: (id: string, found: BrowserFound) => void = () => {},
+    takeGesture: (contentsId: number) => boolean = () => false,
   ) {
     this.#window = window;
     this.#report = report;
@@ -146,6 +153,7 @@ export class BrowserViews {
     this.#keyed = keyed;
     this.#driven = driven;
     this.#found = found;
+    this.#takeGesture = takeGesture;
   }
 
   /** The keys the app's page binds to its own actions, as it last sent them. */
@@ -227,9 +235,15 @@ export class BrowserViews {
     return this.#handed.get(id)?.page.catch((): HandedPage => "failed") ?? Promise.resolve("failed");
   }
 
-  /** The person gave pane `id` back: the next hand-over loads its page anew again. */
+  /** The person gave pane `id` back: close open popups and let the next hand-over load its page anew again. */
   givenBack(id: string): void {
+    this.#closePopups(id);
     this.#handed.delete(id);
+  }
+
+  /** Closes every popup window opened by pane `id`, such as when an agent is granted control of the pane. */
+  closePopups(id: string): void {
+    this.#closePopups(id);
   }
 
   /** Closes pane `id`'s view for good and puts an empty one in its place. */
@@ -313,6 +327,16 @@ export class BrowserViews {
     this.#views.delete(id);
   }
 
+  #openPopupCount(id: string): number {
+    const list = this.#popups.get(id);
+    if (list === undefined) return 0;
+    let count = 0;
+    for (const popup of list) {
+      if (!popup.isDestroyed()) count += 1;
+    }
+    return count;
+  }
+
   #trackPopup(id: string, popup: BrowserWindow): void {
     let list = this.#popups.get(id);
     if (list === undefined) {
@@ -322,7 +346,7 @@ export class BrowserViews {
     list.add(popup);
     popup.once("closed", () => {
       list.delete(popup);
-      if (list.size === 0) this.#popups.delete(id);
+      if (list.size === 0 && this.#popups.get(id) === list) this.#popups.delete(id);
     });
   }
 
@@ -382,6 +406,9 @@ export class BrowserViews {
     const contents = view.webContents;
     hardenPage(contents, {
       driven: () => this.#driven(id),
+      shown: () => this.#shown.has(id),
+      openPopups: () => this.#openPopupCount(id),
+      takeGesture: () => this.#takeGesture(contents.id),
       parent: this.#window,
       onPopup: (popup) => this.#trackPopup(id, popup),
     });
